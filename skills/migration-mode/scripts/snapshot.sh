@@ -18,4 +18,4 @@ cp "$real_index" "$temporary_index"
 
 GIT_INDEX_FILE=$temporary_index git -C "$repo" add -A -- "$@"
 tree=$(GIT_INDEX_FILE=$temporary_index git -C "$repo" write-tree)
-git -C "$repo" commit-tree "$tree" -p HEAD -m "verification snapshot"
+git -C "$repo" -c user.name="verification snapshot" -c user.email=snapshot@example.invalid commit-tree "$tree" -p HEAD -m "verification snapshot"

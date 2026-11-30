@@ -10,8 +10,23 @@ const scripts = path.join(root, 'skills', 'migration-mode', 'scripts');
 const python = spawnSync('python3', ['--version']).status === 0 ? 'python3' : null;
 const skipWithoutPython = python ? false : 'python3 is not available';
 
-function run(command, args, cwd) {
-  return spawnSync(command, args, { cwd, encoding: 'utf8' });
+function run(command, args, cwd, env = process.env) {
+  return spawnSync(command, args, { cwd, env, encoding: 'utf8' });
+}
+
+function withoutGitIdentity() {
+  const env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: os.devNull,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'user.useConfigOnly',
+    GIT_CONFIG_VALUE_0: 'true',
+  };
+  for (const name of ['GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'EMAIL']) {
+    delete env[name];
+  }
+  return env;
 }
 
 function tempDir(t) {
@@ -135,7 +150,7 @@ test('mutants kills pinned rules, reports unpinned ones, and refuses git work tr
   assert.match(refused.stderr, /contains \.git/);
 });
 
-test('snapshot records the working tree without moving HEAD, the index or files', (t) => {
+test('snapshot records the working tree without moving HEAD, the index, files or needing a git identity', (t) => {
   const repo = tempDir(t);
   git(repo, 'init', '-q');
   write(repo, 'file.txt', 'committed\n');
@@ -144,7 +159,7 @@ test('snapshot records the working tree without moving HEAD, the index or files'
   const head = git(repo, 'rev-parse', 'HEAD');
   write(repo, 'file.txt', 'working tree\n');
 
-  const result = run('bash', [path.join(scripts, 'snapshot.sh'), repo, 'file.txt'], repo);
+  const result = run('bash', [path.join(scripts, 'snapshot.sh'), repo, 'file.txt'], repo, withoutGitIdentity());
   assert.equal(result.status, 0, result.stderr);
   const snapshot = result.stdout.trim();
   assert.equal(git(repo, 'rev-parse', 'HEAD'), head);
