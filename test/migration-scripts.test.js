@@ -178,3 +178,104 @@ test('mutants works for a non-Python stack when no package is given', { skip: sk
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /KILLED\s+limit-off-by-one/);
 });
+
+test('test_surface catches unmapped removals and new skips across languages, and passes a mapped change', { skip: skipWithoutPython }, (t) => {
+  const repo = tempDir(t);
+  git(repo, 'init', '-q');
+  write(repo, 'tests/test_rules.py', 'def test_limit():\n    pass\n\n\ndef test_label():\n    pass\n');
+  write(repo, 'web/rules.spec.ts', "it('renders the card', () => {});\nit('keeps focus', () => {});\n");
+  write(repo, 'svc/rules_test.go', 'package svc\n\nfunc TestRetry(t *testing.T) {}\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'base');
+  const base = git(repo, 'rev-parse', 'HEAD');
+  write(repo, 'tests/test_rules.py', 'def test_limit():\n    pass\n');
+  write(repo, 'web/rules.spec.ts', "it('renders the card', () => {});\nit.skip('keeps focus after refresh', () => {});\n");
+  write(repo, 'svc/rules_test.go', 'package svc\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'head');
+  const script = path.join(scripts, 'test_surface.py');
+
+  const noMap = run(python, [script, repo, base, 'HEAD'], repo);
+  assert.equal(noMap.status, 1, noMap.stdout);
+  assert.match(noMap.stdout, /no --map was given/);
+
+  write(repo, 'partial-map.md', '| test_label | covered by test_limit |\n');
+  const partial = run(python, [script, repo, base, 'HEAD', '--map', path.join(repo, 'partial-map.md')], repo);
+  assert.equal(partial.status, 1, partial.stdout);
+  assert.match(partial.stdout, /removed \[UNMAPPED\] TestRetry/);
+  assert.match(partial.stdout, /removed \[UNMAPPED\] keeps focus\b/);
+  assert.match(partial.stdout, /removed \[mapped\] test_label/);
+  assert.match(partial.stdout, /markers grew by 1/);
+
+  write(repo, 'web/rules.spec.ts', "it('renders the card', () => {});\nit('keeps focus after refresh', () => {});\n");
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'unskip');
+  write(repo, 'full-map.md', 'test_label -> deleted with dead code\nTestRetry -> moved to integration suite\nkeeps focus -> renamed to keeps focus after refresh\n');
+  const mapped = run(python, [script, repo, base, 'HEAD', '--map', path.join(repo, 'full-map.md')], repo);
+  assert.equal(mapped.status, 0, mapped.stdout);
+  assert.match(mapped.stdout, /OK: every removed test is mapped/);
+});
+
+test('request_diff catches a changed parameter and a missing group, and passes identical captures', { skip: skipWithoutPython }, (t) => {
+  const base = tempDir(t);
+  const capture = (dir, name, body) => write(base, path.join(dir, `${name}.json`), JSON.stringify(body));
+  for (const dir of ['baseline', 'same', 'changed']) {
+    capture(dir, '1', { model: 'm1', stream: true, timeout: 30, messages: [{ role: 'user', content: `question from ${dir}` }] });
+    if (dir !== 'changed') capture(dir, '2', { model: 'm2', stream: true, timeout: 30, messages: [] });
+  }
+  write(base, path.join('changed', '1.json'), JSON.stringify({ model: 'm1', stream: false, timeout: 30, messages: [] }));
+  const script = path.join(scripts, 'request_diff.py');
+  const same = run(python, [script, path.join(base, 'baseline'), path.join(base, 'same'), '--group', 'model'], base);
+  assert.equal(same.status, 0, same.stdout);
+  assert.match(same.stdout, /differences: 0/);
+  const changed = run(python, [script, path.join(base, 'baseline'), path.join(base, 'changed'), '--group', 'model'], base);
+  assert.equal(changed.status, 1, changed.stdout);
+  assert.match(changed.stdout, /parameter differs: stream: true -> false/);
+  assert.match(changed.stdout, /group only in baseline: model="m2"/);
+});
+
+test('shape_diff catches lost, added and retyped fields and missing event names', { skip: skipWithoutPython }, (t) => {
+  const base = tempDir(t);
+  write(base, 'baseline.jsonl', [
+    JSON.stringify({ name: 'run.completed', duration_ms: 120, outcome: 'ok', tags: ['a'] }),
+    JSON.stringify({ name: 'model.attempt', role: 'triage', tokens: 10 }),
+  ].join('\n'));
+  write(base, 'same.jsonl', [
+    JSON.stringify({ name: 'run.completed', duration_ms: 95, outcome: 'failed', tags: ['b', 'c'] }),
+    JSON.stringify({ name: 'model.attempt', role: 'answer', tokens: 7 }),
+  ].join('\n'));
+  write(base, 'changed.jsonl', [
+    JSON.stringify({ name: 'run.completed', duration_ms: '120', status: 'ok', tags: ['a'] }),
+  ].join('\n'));
+  const script = path.join(scripts, 'shape_diff.py');
+  const same = run(python, [script, path.join(base, 'baseline.jsonl'), path.join(base, 'same.jsonl'), '--group', 'name'], base);
+  assert.equal(same.status, 0, same.stdout);
+  const changed = run(python, [script, path.join(base, 'baseline.jsonl'), path.join(base, 'changed.jsonl'), '--group', 'name'], base);
+  assert.equal(changed.status, 1, changed.stdout);
+  assert.match(changed.stdout, /type changed: duration_ms: number -> str/);
+  assert.match(changed.stdout, /field disappeared: outcome/);
+  assert.match(changed.stdout, /field appeared: status/);
+  assert.match(changed.stdout, /group only in baseline: "model.attempt"/);
+  const names = run(python, [script, path.join(base, 'baseline.jsonl'), path.join(base, 'changed.jsonl'), '--names-only', 'name'], base);
+  assert.equal(names.status, 1, names.stdout);
+  assert.match(names.stdout, /name no longer emitted: "model.attempt"/);
+});
+
+test('rate_compare passes equal builds and fails a worse pass rate or a latency regression', { skip: skipWithoutPython }, (t) => {
+  const base = tempDir(t);
+  const runs = (passes, total, seconds) => Array.from({ length: total }, (_, i) => JSON.stringify({ scenario: `S${i % 2}`, passed: i < passes, duration_s: seconds, tokens: 100 })).join('\n');
+  write(base, 'baseline.jsonl', runs(20, 20, 10));
+  write(base, 'equal.jsonl', runs(19, 20, 10.5));
+  write(base, 'worse.jsonl', runs(6, 20, 10));
+  write(base, 'slower.jsonl', runs(20, 20, 14));
+  const script = path.join(scripts, 'rate_compare.py');
+  const equal = run(python, [script, path.join(base, 'baseline.jsonl'), path.join(base, 'equal.jsonl'), '--metric', 'tokens=0.1'], base);
+  assert.equal(equal.status, 0, equal.stdout);
+  assert.match(equal.stdout, /OK: no regression/);
+  const worse = run(python, [script, path.join(base, 'baseline.jsonl'), path.join(base, 'worse.jsonl')], base);
+  assert.equal(worse.status, 1, worse.stdout);
+  assert.match(worse.stdout, /FAIL: overall pass rate is lower/);
+  const slower = run(python, [script, path.join(base, 'baseline.jsonl'), path.join(base, 'slower.jsonl')], base);
+  assert.equal(slower.status, 1, slower.stdout);
+  assert.match(slower.stdout, /FAIL: latency p50 regressed by 40%/);
+});

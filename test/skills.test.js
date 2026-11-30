@@ -81,16 +81,39 @@ test('migration-mode is opt-in, gated and ships its proof scripts and references
   assert.match(content, /Never bend a pin/);
 
   const scripts = fs.readdirSync(path.join(skillRoot, 'scripts')).sort();
-  assert.deepEqual(scripts, ['ast_move_check.py', 'ci_in_image.sh', 'import_bindings.py', 'mutants.py', 'reachability.py', 'snapshot.sh']);
+  assert.deepEqual(scripts, ['ast_move_check.py', 'ci_in_image.sh', 'import_bindings.py', 'mutants.py', 'rate_compare.py', 'reachability.py',
+    'request_diff.py', 'shape_diff.py', 'snapshot.sh', 'test_surface.py']);
   for (const script of scripts) {
     assert.ok(content.includes(`\`${script}`), `SKILL.md does not document ${script}`);
   }
   const references = fs.readdirSync(path.join(skillRoot, 'references')).sort();
-  assert.deepEqual(references, ['failure-modes.md', 'implementer-prompt.md']);
+  assert.deepEqual(references, ['failure-modes.md', 'implementer-prompt.md', 'migration-types.md', 'proof-contracts.md']);
   for (const reference of references) {
     assert.ok(content.includes(`references/${reference}`), `SKILL.md does not link ${reference}`);
   }
   const prompt = fs.readFileSync(path.join(skillRoot, 'references', 'implementer-prompt.md'), 'utf8');
   assert.match(prompt, /Precondition: HEAD is/);
   assert.match(prompt, /Fail-First Pattern/);
+});
+
+test('migration-mode stays language-neutral and proves its own proofs', () => {
+  const skillRoot = path.join(root, 'skills', 'migration-mode');
+  const skill = fs.readFileSync(path.join(skillRoot, 'SKILL.md'), 'utf8');
+  assert.match(skill, /Prove the proofs/);
+  assert.match(skill, /## Statistical Protocol/);
+  assert.match(skill, /any language and framework/);
+
+  const contracts = fs.readFileSync(path.join(skillRoot, 'references', 'proof-contracts.md'), 'utf8');
+  for (const section of ['## Prove The Proof', '### Move Proof', '### Binding Proof', '### Reachability Proof', '## Behavioural Proofs']) {
+    assert.ok(contracts.includes(section), `proof-contracts.md is missing ${section}`);
+  }
+  for (const proof of ['Contract:', 'Must catch:', 'Known-bad fixture']) {
+    assert.ok(contracts.split(proof).length > 3, `every structural proof needs a ${proof} line`);
+  }
+
+  const types = fs.readFileSync(path.join(skillRoot, 'references', 'migration-types.md'), 'utf8');
+  for (const kind of ['Framework Or SDK Swap', 'Language Or Runtime Upgrade', 'Database, ORM Or Data Store', 'UI Framework Or Design System',
+    'API Or Protocol Version', 'Platform Or Infrastructure Move', 'Architecture Change', 'Build Tooling Or Bulk Dependency Upgrade']) {
+    assert.ok(types.includes(`## ${kind}`), `migration-types.md is missing ${kind}`);
+  }
 });

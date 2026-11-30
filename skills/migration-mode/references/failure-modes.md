@@ -38,6 +38,22 @@ Use this as a checklist when planning each commit and when reviewing the impleme
 - A dead wrapper's tests were the only pins for a real rule. Guarded by G7: re-target the pins before deleting.
 - A direct import is undeclared and only arrives through another package, or a declared extra is unused. Guarded by G8.
 
+## Silent Parity Drift
+
+- A framework or client sends different defaults (streaming, retries, timeouts, versions, serialisation) while every test passes. Guarded by G3's `request_diff.py`.
+- A renamed or retyped field, event or metric breaks a dashboard, alert, report or downstream consumer without failing a test. Guarded by G9's `shape_diff.py` and its names-only check.
+- Latency, throughput or cost regress while pass rates hold. Guarded by the G1 non-functional baseline and G9's thresholds.
+- Tests are deleted, renamed or skipped during the migration, and the suite stays green because it got smaller. Guarded by G3's `test_surface.py` with a test map.
+
+## Environment, Data And Rollback
+
+- A setting is renamed, re-defaulted or removed, and deployment scripts, CI variables or infrastructure code still use the old one. Guarded by G8's configuration surface diff.
+- A shared or transitive library changes version along with the new framework and changes behaviour elsewhere. Guarded by G8's lockfile review.
+- Data written by the candidate cannot be read after a rollback, or the baseline's configuration was deleted with it. Guarded by G10's rollback rehearsal.
+- A test suite exists that no CI job runs, so it breaks unnoticed. Guarded by G1's suite inventory and G10.
+- A change made after the cutover is mapped against the new framework only, and misses a rule an existing test pins. Guarded by G4's existing-pins-first step.
+- A proof written for a new stack is itself wrong, and every verdict it gives is meaningless. Guarded by proving the proofs.
+
 ## Live Comparison
 
-- An end-to-end flake is reported as a regression, or a regression is dismissed as noise. Guarded by G9: capture and diff the API-facing inputs on both sides, report rates with sample sizes, and allow for having picked the worst scenario.
+- An end-to-end flake is reported as a regression, or a regression is dismissed as noise. Guarded by G9 and the statistical protocol: thresholds fixed in advance, repeated runs, `rate_compare.py` with a correction for every scenario looked at, and a diff of the inputs sent to external services before anything is called noise.
