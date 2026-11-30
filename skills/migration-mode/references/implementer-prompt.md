@@ -37,5 +37,5 @@ Use three stages in one prompt, so the test proves the change:
 
 - The precondition really held: check `git log -1` and `git status`.
 - Only the scoped files changed. Unexpected files are explained or reverted, and the cause is often an over-broad pattern in the prompt.
-- Re-run the proofs this gate needs on a fresh `scripts/snapshot.sh` commit: the AST check, bindings, reachability, mutants, CI in CI's image, and the live run where relevant.
+- Re-run the proofs this gate needs on a fresh `scripts/snapshot.sh` commit: move and binding proofs, reachability, mutants, `test_surface.py` against the test map, `request_diff.py` and `shape_diff.py` captures, every triggered CI job in CI's environment, and the live comparison where relevant.
 - Hand the user the commit command with explicit paths. Afterwards, confirm the committed tree equals the verified snapshot tree.
