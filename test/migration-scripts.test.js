@@ -7,6 +7,7 @@ const test = require('node:test');
 
 const root = path.resolve(__dirname, '..');
 const scripts = path.join(root, 'skills', 'migration-mode', 'scripts');
+const planScripts = path.join(root, 'skills', 'plan-mode', 'scripts');
 const python = spawnSync('python3', ['--version']).status === 0 ? 'python3' : null;
 const skipWithoutPython = python ? false : 'python3 is not available';
 
@@ -159,7 +160,7 @@ test('snapshot records the working tree without moving HEAD, the index, files or
   const head = git(repo, 'rev-parse', 'HEAD');
   write(repo, 'file.txt', 'working tree\n');
 
-  const result = run('bash', [path.join(scripts, 'snapshot.sh'), repo, 'file.txt'], repo, withoutGitIdentity());
+  const result = run('bash', [path.join(planScripts, 'snapshot.sh'), repo, 'file.txt'], repo, withoutGitIdentity());
   assert.equal(result.status, 0, result.stderr);
   const snapshot = result.stdout.trim();
   assert.equal(git(repo, 'rev-parse', 'HEAD'), head);

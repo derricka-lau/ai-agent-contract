@@ -57,14 +57,82 @@ test('plan-mode and implement-mode define two-session commit-by-commit handoff',
   assert.match(plan, /Read-only on repository source files/i);
   assert.match(plan, /Commit-By-Commit Plan/);
   assert.match(plan, /Approved Decisions/);
+  assert.match(plan, /\*\*Roles:\*\*/);
+  assert.match(plan, /### Step 1:/);
+  assert.match(plan, /#### Commit 1\.1:/);
+  assert.match(plan, /#### Review point 1/);
+  assert.match(plan, /same commit as its implementation/i);
+  assert.match(plan, /walk the user through every planned commit/i);
 
   const impl = fs.readFileSync(path.join(root, 'skills', 'implement-mode', 'SKILL.md'), 'utf8');
   assert.match(impl, /explicitly invokes implement-mode/i);
   assert.match(impl, /git rev-parse --git-path agent-plans/);
   assert.match(impl, /strictly one pending .* commit at a time/i);
-  assert.match(impl, /Do not run `git commit` until the user explicitly confirms sign-off/i);
-  assert.match(impl, /Conventional Commit/);
-  assert.match(impl, /Co-authored-by:/);
+  assert.match(impl, /same commit as its implementation/i);
+  assert.match(impl, /Never push/);
+  assert.match(impl, /stop at the step's review point/i);
+  assert.match(impl, /Do not start the next step until the user explicitly signs off/i);
+  assert.match(impl, /git commit --fixup/);
+  assert.match(impl, /GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash/);
+});
+
+test('plan-mode owns the step review role with a change-by-change report', () => {
+  const skillRoot = path.join(root, 'skills', 'plan-mode');
+  const plan = fs.readFileSync(path.join(skillRoot, 'SKILL.md'), 'utf8');
+  const description = plan.match(/^description:\s*(.+)$/m)?.[1] || '';
+  assert.match(description, /review a step of a saved plan/i);
+  assert.match(plan, /## Review Role/);
+  assert.ok(plan.includes('`references/review.md`'), 'SKILL.md does not link references/review.md');
+
+  const review = fs.readFileSync(path.join(skillRoot, 'references', 'review.md'), 'utf8');
+  assert.match(review, /## Change-By-Change Report/);
+  assert.match(review, /^## Verdict Rules$/m);
+  assert.match(review, /untraced/i);
+  assert.match(review, /exact commit SHA/i);
+  assert.match(review, /same commit as its implementation/i);
+  assert.match(review, /`review-risk`/);
+});
+
+test('plan-mode lists every test case and edge case for approval before implementation', () => {
+  const read = (...parts) => fs.readFileSync(path.join(root, 'skills', ...parts), 'utf8');
+  const plan = read('plan-mode', 'SKILL.md');
+  assert.match(plan, /## Test Cases/);
+  for (const item of ['Empty or missing input', 'Boundaries and limits', 'Invalid or malformed input', 'Error and failure paths',
+    'Permissions and trust boundaries', 'Concurrency, ordering and repeated runs', 'Compatibility']) {
+    assert.ok(plan.includes(`**${item}:**`), `edge-case checklist is missing ${item}`);
+  }
+  assert.match(plan, /not applicable: <reason>/);
+  assert.match(plan, /descriptions, not test code/i);
+  assert.match(plan, /\*\*Test cases:\*\*/);
+  assert.match(plan, /user has approved the `Test Cases` table/i);
+  assert.match(read('plan-mode', 'references', 'review.md'), /test case ID/i);
+  assert.match(read('implement-mode', 'SKILL.md'), /only the test cases the plan assigns/i);
+});
+
+test('migration-mode is a plan-mode sub-role chosen by plan type', () => {
+  const read = (...parts) => fs.readFileSync(path.join(root, 'skills', ...parts), 'utf8');
+  const plan = read('plan-mode', 'SKILL.md');
+  assert.match(plan, /\*\*Plan type:\*\* `standard` \| `migration`/);
+  assert.ok(plan.includes('`migration-mode`'), 'plan-mode does not route to migration-mode');
+  assert.ok(read('plan-mode', 'references', 'review.md').includes('`migration-mode`'), 'the review does not apply migration-mode');
+  assert.ok(read('implement-mode', 'SKILL.md').includes('`migration-mode`'), 'implement-mode does not apply migration-mode');
+
+  const migration = read('migration-mode', 'SKILL.md');
+  const description = migration.match(/^description:\s*(.+)$/m)?.[1] || '';
+  assert.match(description, /plan-mode/);
+  assert.match(migration, /sub-role of `plan-mode`/);
+  assert.match(migration, /each step is exactly one commit/i);
+  assert.match(plan, /In a `migration` plan, each step is exactly one commit/);
+});
+
+test('plan-mode ships and documents the general verification scripts', () => {
+  const skillRoot = path.join(root, 'skills', 'plan-mode');
+  const content = fs.readFileSync(path.join(skillRoot, 'SKILL.md'), 'utf8');
+  const scripts = fs.readdirSync(path.join(skillRoot, 'scripts')).sort();
+  assert.deepEqual(scripts, ['ci_in_image.sh', 'snapshot.sh']);
+  for (const script of scripts) {
+    assert.ok(content.includes(`\`scripts/${script}`), `SKILL.md does not document ${script}`);
+  }
 });
 
 test('migration-mode is opt-in, gated and ships its proof scripts and references', () => {
@@ -81,9 +149,9 @@ test('migration-mode is opt-in, gated and ships its proof scripts and references
   assert.match(content, /Never bend a pin/);
 
   const scripts = fs.readdirSync(path.join(skillRoot, 'scripts')).sort();
-  assert.deepEqual(scripts, ['ast_move_check.py', 'ci_in_image.sh', 'import_bindings.py', 'mutants.py', 'rate_compare.py', 'reachability.py',
-    'request_diff.py', 'shape_diff.py', 'snapshot.sh', 'test_surface.py']);
-  for (const script of scripts) {
+  assert.deepEqual(scripts, ['ast_move_check.py', 'import_bindings.py', 'mutants.py', 'rate_compare.py', 'reachability.py',
+    'request_diff.py', 'shape_diff.py', 'test_surface.py']);
+  for (const script of [...scripts, 'plan-mode/scripts/snapshot.sh', 'plan-mode/scripts/ci_in_image.sh']) {
     assert.ok(content.includes(`\`${script}`), `SKILL.md does not document ${script}`);
   }
   const references = fs.readdirSync(path.join(skillRoot, 'references')).sort();

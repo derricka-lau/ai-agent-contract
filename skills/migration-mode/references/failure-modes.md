@@ -19,7 +19,7 @@ Use this as a checklist when planning each commit and when reviewing the impleme
 - An error-path test passes because an unscripted dependency also fails. Guarded by asserting attempt or call counts.
 - A broken test run is counted as a killed mutant. Guarded by `mutants.py`'s `ERROR` verdict.
 - A probe or proof script is itself wrong, or vacuous. Sanity-check every proof on a case with a known answer, and show at least one success path and one failure path.
-- Local results differ from CI: a newer local dependency, or a failure line printed with exit status 0. Guarded by `ci_in_image.sh` and by parsing the output.
+- Local results differ from CI: a newer local dependency, or a failure line printed with exit status 0. Guarded by `plan-mode/scripts/ci_in_image.sh` and by parsing the output.
 
 ## Process Breakdowns
 
