@@ -54,5 +54,5 @@ In later rounds, list for each commit only the changes since the previous round,
 ## Verdict Rules
 
 - **Fix required** while any untraced change, `Critical` or `High` finding, or failed check remains. The reviewer never edits repository files; the implementer applies the fix-up instructions and the next round starts.
-- **Approve** only when every commit is approved. The human then signs off the step. After the implementer runs `git rebase --autosquash <step base>`, confirm that `HEAD^{tree}` equals the tree you reviewed in the last round.
+- **Approve** only when every commit is approved. The human then signs off the step. After the implementer autosquashes the fix-ups (see `implement-mode`), confirm that `HEAD^{tree}` equals the tree you reviewed in the last round.
 - Record the round, the verdict and the commit SHAs under the step's review point in the plan.

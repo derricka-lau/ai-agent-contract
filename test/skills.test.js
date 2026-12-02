@@ -68,7 +68,12 @@ test('plan-mode and implement-mode define two-session commit-by-commit handoff',
   assert.match(impl, /explicitly invokes implement-mode/i);
   assert.match(impl, /git rev-parse --git-path agent-plans/);
   assert.match(impl, /strictly one pending .* commit at a time/i);
-  assert.match(impl, /Do not run `git commit` until the user explicitly confirms sign-off/i);
+  assert.match(impl, /same commit as its implementation/i);
+  assert.match(impl, /Never push/);
+  assert.match(impl, /stop at the step's review point/i);
+  assert.match(impl, /Do not start the next step until the user explicitly signs off/i);
+  assert.match(impl, /git commit --fixup/);
+  assert.match(impl, /GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash/);
   assert.match(impl, /Conventional Commit/);
   assert.match(impl, /Co-authored-by:/);
 });

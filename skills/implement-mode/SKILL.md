@@ -1,11 +1,11 @@
 ---
 name: implement-mode
-description: Execute a saved commit-by-commit plan from .git/agent-plans/ one commit at a time with TDD validation and explicit user sign-off before each git commit. Use only when the user explicitly invokes implement-mode or asks to implement a saved plan.
+description: Execute a saved plan from .git/agent-plans/ one step at a time, each commit test-first with its implementation, as local commits that stop at the step's review point for the plan-mode review and explicit user sign-off. Use only when the user explicitly invokes implement-mode or asks to implement a saved plan.
 ---
 
 # Implement Mode
 
-Use this mode in a fresh session to execute a plan created by `plan-mode`, one commit at a time.
+Use this mode in a fresh session to execute a plan created by `plan-mode`, one step at a time and one commit at a time within it.
 
 ## Startup
 
@@ -15,27 +15,36 @@ Use this mode in a fresh session to execute a plan created by `plan-mode`, one c
 2. Read the plan completely and verify current `git status` and `HEAD` against the plan's base branch/commit.
 3. Treat every entry under `Approved Decisions` as already approved within its agreed scope — do not re-ask settled decisions.
 4. If the plan type is `migration`, also load `migration-mode` and follow its implementer rules.
+5. Confirm which step the user has authorised. Authorising a step allows local commits for that step only. Record `HEAD` as the step base.
 
-## Commit-By-Commit Loop
+## Step Loop
 
-Execute **strictly one pending (`[ ]`) commit at a time** in order:
+Within the authorised step, execute **strictly one pending (`[ ]`) commit at a time** in order:
 
-1. **Restate the current commit** (number, Conventional Commit subject, files, and first failing test).
-2. **Test first:** Add or update the planned failing automated test and run it to confirm it fails for the intended reason (unless the plan records an explicitly approved no-test rationale).
+1. **Restate the current commit** (ID, Conventional Commit subject, files, and first failing test).
+2. **Test first:** Add or update the planned failing automated test and run it to confirm it fails for the intended reason (unless the plan records an explicitly approved no-test rationale). Keep the failure line for the report.
 3. **Implement minimally:** Apply only the changes scoped to this commit. Do not work ahead into later commits or perform unrelated cleanup.
 4. **Validate:** Run the commit's targeted test, then the repository's relevant format, lint, type-check, and broader tests.
-5. **Request commit sign-off (mandatory):**
-   - **Do not run `git commit` until the user explicitly confirms sign-off for this commit.**
-   - Present: changed files, concise diff summary, validation commands and results, any risks, and the exact proposed Conventional Commit message (≤72 chars, no trailing period, no `Co-authored-by:` trailer, no AI/tool attribution).
-   - Wait for the user's explicit sign-off.
-6. **Commit & advance:**
-   - Only after sign-off is confirmed, stage only the files for this commit and run `git commit`.
-   - Update the commit's status in the plan file from `[ ] Pending` to `[x] Committed (<short-sha>)`.
-   - Proceed to the next pending commit.
+5. **Commit locally:** Stage only this commit's files, so the test lands in the same commit as its implementation, and commit with the planned subject (≤72 chars, no trailing period, no `Co-authored-by:` trailer, no AI/tool attribution). Never push. Update the commit's status in the plan file from `[ ] Pending` to `[x] Committed (<short-sha>)`.
+6. **Advance** to the next pending commit in the step.
+
+Stop early only when a precondition fails, a check fails in a way the plan does not cover, or the plan diverges (see below).
+
+## Review Point
+
+After the step's last commit, stop at the step's review point and report:
+- the step base, and each commit's SHA and subject;
+- each commit's fail-first evidence (the failure line before, the passing run after);
+- the validation commands and their results;
+- any deviation from the plan, any file changed outside the plan, and anything the plan does not cover.
+
+The reviewer (the `plan-mode` Review Role) treats this report as a claim and reviews the step commit by commit. For each fix-up instruction, make the change, commit it with `git commit --fixup=<sha>` against the commit it belongs to, re-validate, and report again for the next round.
+
+**Do not start the next step until the user explicitly signs off this step** after the review approves it. Then fold the fix-ups in with `git rebase --autosquash <step base>` (Git 2.44 or later), or `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <step base>` on older Git, and confirm that `git rev-parse HEAD^{tree}` still equals the reviewed tree.
 
 ## When The User Commits
 
-If the user prefers to run commits themselves, replace step 6's `git commit` with the exact command (explicit paths, the approved message). After they run it, confirm `git rev-parse HEAD^{tree}` equals the tree you validated, then update the plan status.
+If the user prefers to run commits themselves, replace step 5's local commit with the exact command (explicit paths, the planned message), and wait for them to run it before starting the next commit. After they run it, confirm `git rev-parse HEAD^{tree}` equals the tree you validated, then update the plan status.
 
 ## Handling Plan Divergence
 
@@ -44,6 +53,6 @@ If the user prefers to run commits themselves, replace step 6's `git commit` wit
 
 ## Completion
 
-After the final commit is signed off and committed:
-1. Run the plan's `Final Verification` checks (and `review-risk` if specified or warranted).
-2. Report all created commits (`git log` summary), validations run, residual risks, and ask whether to remove or retain the plan file under `agent-plans/`.
+After the final step is signed off:
+1. Run the plan's `Final Verification` checks.
+2. Report all created commits (`git log` summary), validations run and residual risks. Push only with the user's explicit approval, and ask whether to remove or retain the plan file under `agent-plans/`.
