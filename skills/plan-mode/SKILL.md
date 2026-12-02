@@ -11,6 +11,7 @@ Use this mode to design and verify a task before implementation, producing a sel
 
 - **Read-only on repository source files.** Do not modify application code, tests, or tracked configuration during `plan-mode`. Only write the plan file.
 - **Verify external assumptions with `web-research`.** Load and follow the `web-research` skill whenever the task touches external libraries, framework versions, CLI/tool schemas, security controls, or architecture trade-offs. Keep research lean for stable local code; go deeper when uncertainty or risk justifies it.
+- **Choose the plan type.** If the task must keep behaviour while changing how the system is built (framework, SDK, language or runtime version, data store, platform or structure), present plan type `migration` as a Decision Ledger choice. Once it is approved, load `migration-mode` and add its gates and bookkeeping to the plan. Otherwise the plan type is `standard`.
 - **Settle material choices now.** Surface material engineering decisions through the active Decision Ledger mode (`D1`/`D2`/`D3`) during planning so `implement-mode` can execute without re-asking settled choices.
 
 ## Plan Storage
@@ -25,6 +26,7 @@ Use this mode to design and verify a task before implementation, producing a sel
 - A step groups consecutive commits that the implementer completes in one run and the reviewer reviews together, commit by commit.
 - Group commits that share one review concern. End a step before any commit that needs a fresh human decision or changes a public contract (API, schema, configuration or generated output).
 - Every step ends with a review point.
+- In a `migration` plan, each step is exactly one commit (see `migration-mode`).
 
 ## Plan Structure
 
@@ -35,6 +37,7 @@ Write the plan file with these exact sections:
 
 - **Branch / Base commit:** `<branch>` @ `<short-sha>`
 - **Decision Ledger mode:** `D1` | `D2` | `D3`
+- **Plan type:** `standard` | `migration`
 - **Plan file:** `<resolved-path>`
 - **Roles:** Implementer: `implement-mode` in a fresh session, or a named external tool · Reviewer: `plan-mode` Review Role · Human: approves decisions and signs off each step
 

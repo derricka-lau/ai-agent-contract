@@ -1,11 +1,11 @@
 ---
 name: migration-mode
-description: Run a behaviour-preserving migration of any kind (framework, SDK, language or runtime version, database, UI framework, API version, platform or architecture), in any language, commit by commit, with a pinned baseline, mutation-proven tests, framework probes, parity checks and mechanical proofs for every move and deletion. Use only when the user explicitly invokes migration-mode or asks for a migration that must preserve behaviour.
+description: Run a behaviour-preserving migration of any kind (framework, SDK, language or runtime version, database, UI framework, API version, platform or architecture), in any language, commit by commit, with a pinned baseline, mutation-proven tests, framework probes, parity checks and mechanical proofs for every move and deletion. Use only when plan-mode sets the plan type to migration, or when the user explicitly invokes migration-mode or asks for a migration that must preserve behaviour.
 ---
 
 # Migration Mode
 
-Change how a system is built without changing what it does, except for changes the user approves one at a time. This works for any language and framework: the gates are universal, and every proof is defined as a contract (`references/proof-contracts.md`). Use it alongside `plan-mode` (the plan) and `implement-mode`, or an external implementer (the edits).
+Change how a system is built without changing what it does, except for changes the user approves one at a time. This works for any language and framework: the gates are universal, and every proof is defined as a contract (`references/proof-contracts.md`). It is a sub-role of `plan-mode`: when a plan's type is `migration`, `plan-mode` loads it for planning and review, and `implement-mode` or an external implementer follows its implementer rules.
 
 ## Non-Negotiables
 
@@ -24,6 +24,7 @@ Change how a system is built without changing what it does, except for changes t
 - **Implementer:** repository edits only, one prompt at a time, using `references/implementer-prompt.md`. Every prompt has a precondition gate: the expected HEAD and a clean tree.
 - **User:** approves decisions and commits. Give exact commit commands with explicit paths. Afterwards, confirm that `git rev-parse HEAD^{tree}` equals the tree of the snapshot you verified.
 - **Treat the implementer's report as a claim.** Re-run every check yourself on `plan-mode/scripts/snapshot.sh` output.
+- **Cadence:** in a migration plan, each step is exactly one commit: one implementer prompt, one review round per paste-back, and the user commits after approval. Never batch several migration commits into one step.
 
 ## Gates
 

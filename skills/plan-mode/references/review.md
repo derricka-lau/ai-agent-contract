@@ -19,6 +19,7 @@ Run every check on the exact commit SHA, never on a working tree that may have m
 - **Subject and hygiene:** the subject equals the planned Conventional Commit subject (72 characters or fewer, no trailing period), and there is no AI or tool attribution. There are also no debug statements, commented-out code, blanket suppressions or superseded tests left behind.
 - **Validation:** re-run the commit's planned validation commands on that SHA. Use `scripts/ci_in_image.sh` wherever local tooling may differ from CI, and read the output as well as the exit status.
 - **Risk:** apply the `review-risk` checklist to the commit's diff and grade findings with its severity rubric.
+- **Migration plans:** when the plan type is `migration`, also apply `migration-mode`'s verifier checklist and the proofs its gates require.
 
 ## Change-By-Change Report
 

@@ -90,6 +90,22 @@ test('plan-mode owns the step review role with a change-by-change report', () =>
   assert.match(review, /`review-risk`/);
 });
 
+test('migration-mode is a plan-mode sub-role chosen by plan type', () => {
+  const read = (...parts) => fs.readFileSync(path.join(root, 'skills', ...parts), 'utf8');
+  const plan = read('plan-mode', 'SKILL.md');
+  assert.match(plan, /\*\*Plan type:\*\* `standard` \| `migration`/);
+  assert.ok(plan.includes('`migration-mode`'), 'plan-mode does not route to migration-mode');
+  assert.ok(read('plan-mode', 'references', 'review.md').includes('`migration-mode`'), 'the review does not apply migration-mode');
+  assert.ok(read('implement-mode', 'SKILL.md').includes('`migration-mode`'), 'implement-mode does not apply migration-mode');
+
+  const migration = read('migration-mode', 'SKILL.md');
+  const description = migration.match(/^description:\s*(.+)$/m)?.[1] || '';
+  assert.match(description, /plan-mode/);
+  assert.match(migration, /sub-role of `plan-mode`/);
+  assert.match(migration, /each step is exactly one commit/i);
+  assert.match(plan, /In a `migration` plan, each step is exactly one commit/);
+});
+
 test('plan-mode ships and documents the general verification scripts', () => {
   const skillRoot = path.join(root, 'skills', 'plan-mode');
   const content = fs.readFileSync(path.join(skillRoot, 'SKILL.md'), 'utf8');

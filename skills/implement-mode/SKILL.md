@@ -14,6 +14,7 @@ Use this mode in a fresh session to execute a plan created by `plan-mode`, one c
    - If multiple plans exist and the user did not specify one, list them and ask which plan to execute.
 2. Read the plan completely and verify current `git status` and `HEAD` against the plan's base branch/commit.
 3. Treat every entry under `Approved Decisions` as already approved within its agreed scope — do not re-ask settled decisions.
+4. If the plan type is `migration`, also load `migration-mode` and follow its implementer rules.
 
 ## Commit-By-Commit Loop
 
