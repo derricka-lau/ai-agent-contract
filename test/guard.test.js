@@ -135,8 +135,31 @@ test('guard resolves quoting, braces and globs the shell would expand to a prote
 });
 
 test('ordinary globs and commands stay usable', () => {
-  for (const command of ['ls *', 'grep -n TODO src/*', 'rm -f build/*.log', 'cat README.md', 'git status', 'npm test -- --grep "*.test.js"']) {
+  const phpName = rules.protectedBaseNames.find((name) => !name.startsWith('.') && name.includes('.'));
+  const phpExt = path.extname(phpName);
+  const phpGlob = `*${phpExt}`;
+  for (const command of [
+    'ls *',
+    'grep -n TODO src/*',
+    'rm -f build/*.log',
+    'cat README.md',
+    'git status',
+    'npm test -- --grep "*.test.js"',
+    `rg -g '${phpGlob}' FrozenTime src/ tests/ templates/`,
+    `find src -name '${phpGlob}'`,
+  ]) {
     assert.ok(isAllowed(claude('Bash', { command })), command);
+  }
+  const copilotGrep = runGuard('copilot-pre-tool', JSON.stringify({
+    toolName: 'grep',
+    toolArgs: JSON.stringify({ pattern: '\\b(FrozenTime|FrozenDate)\\b', glob: phpGlob }),
+  }));
+  assert.equal(copilotGrep.stdout, '');
+
+  const stemPrefix = phpName.slice(0, 4);
+  const stemSuffix = phpName.slice(phpName.length - phpExt.length - 5);
+  for (const word of [`${stemPrefix}*${phpExt}`, `*${stemSuffix}`]) {
+    assert.ok(isBlocked(claude('Bash', { command: `cat ${word}` })), word);
   }
 });
 
@@ -147,6 +170,26 @@ test('file content may name protected files while the target path is still check
   assert.ok(isBlocked(claude('Write', { file_path: `/repo/${envName}`, content: 'SAFE=1' })));
   assert.ok(isBlocked(claude('Edit', { file_path: `/repo/${envPrefix}local`, old_string: 'a', new_string: 'b' })));
   assert.ok(isBlocked(claude('Bash', { command: `printf 'x' > ${envName}` })));
+
+  const agyWriteOk = runGuard('antigravity-pre-tool', JSON.stringify({
+    toolCall: { id: '5', name: 'write_file', args: { Path: '/repo/.gitignore', Content: `${envName}\n${envPrefix}*\n` } },
+  }));
+  assert.deepEqual(JSON.parse(agyWriteOk.stdout), { decision: 'allow' });
+
+  const agyEditOk = runGuard('antigravity-pre-tool', JSON.stringify({
+    toolCall: { id: '6', name: 'edit_file', args: { Path: '/repo/README.md', Target: `old ${envName}`, Replacement: `new ${envName}` } },
+  }));
+  assert.deepEqual(JSON.parse(agyEditOk.stdout), { decision: 'allow' });
+
+  const agyEditBlockedPath = runGuard('antigravity-pre-tool', JSON.stringify({
+    toolCall: { id: '7', name: 'edit_file', args: { Path: `/repo/${envName}`, Target: 'a', Replacement: 'b' } },
+  }));
+  assert.equal(JSON.parse(agyEditBlockedPath.stdout).decision, 'deny');
+
+  const agyOtherToolTarget = runGuard('antigravity-pre-tool', JSON.stringify({
+    toolCall: { id: '8', name: 'copy_file', args: { Target: `/repo/${envName}` } },
+  }));
+  assert.equal(JSON.parse(agyOtherToolTarget.stdout).decision, 'deny');
 });
 
 test('guard protects common credential stores and key formats', () => {

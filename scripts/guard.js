@@ -10,6 +10,9 @@ const guardrailsPath = process.env.AI_AGENT_CONTRACT_GUARDRAILS
 // Keys whose value is file content written by a file tool, not a path or command. Their text is not scanned, so an
 // agent can write a .gitignore or docs that name protected files; the target path in the same payload still is.
 const CONTENT_KEYS = new Set(['content', 'new_string', 'old_string', 'new_str', 'old_str', 'new_source', 'file_text']);
+const TOOL_CONTENT_KEYS = {
+  edit_file: new Set(['target', 'replacement']),
+};
 
 const GLOB_CHARACTERS = /[*?[]/;
 
@@ -31,19 +34,28 @@ function loadGuardrails() {
   return rules;
 }
 
-function collectStrings(value, output = [], key = '') {
-  if (CONTENT_KEYS.has(key)) {
+function isContentKey(key, toolName) {
+  const lowerKey = key.toLowerCase();
+  if (CONTENT_KEYS.has(lowerKey)) {
+    return true;
+  }
+  const toolKeys = TOOL_CONTENT_KEYS[toolName.toLowerCase()];
+  return Boolean(toolKeys && toolKeys.has(lowerKey));
+}
+
+function collectStrings(value, output = [], key = '', toolName = '') {
+  if (isContentKey(key, toolName)) {
     return output;
   }
   if (typeof value === 'string') {
     output.push(value);
   } else if (Array.isArray(value)) {
     for (const item of value) {
-      collectStrings(item, output, key);
+      collectStrings(item, output, key, toolName);
     }
   } else if (value && typeof value === 'object') {
     for (const [childKey, item] of Object.entries(value)) {
-      collectStrings(item, output, childKey);
+      collectStrings(item, output, childKey, toolName);
     }
   }
   return output;
@@ -72,7 +84,7 @@ function toolArguments(payload) {
 
 function haystackFromPayload(payload) {
   const toolName = payload.tool_name || payload.toolName || payload.toolCall?.name || '';
-  return `${toolName} ${collectStrings(toolArguments(payload)).join(' ')}`;
+  return `${toolName} ${collectStrings(toolArguments(payload), [], '', toolName).join(' ')}`;
 }
 
 function normaliseToken(token) {
@@ -164,16 +176,18 @@ function globToRegExp(glob) {
   return new RegExp(`^${source}$`);
 }
 
-function globCandidates(rules) {
-  return [
-    ...rules.protectedBaseNames,
-    ...rules.protectedBaseNamePrefixes.map((prefix) => `${prefix}local`),
-    ...rules.protectedExtensions.map((extension) => `file${extension}`),
-  ];
+function literalLengthOf(segment) {
+  return segment.replace(/\[[^\]]*\]|[*?]/g, '').length;
+}
+
+function stemOf(baseName) {
+  const dot = baseName.lastIndexOf('.');
+  return dot > 0 ? baseName.slice(0, dot) : baseName;
 }
 
 // A glob word is sensitive when the shell could expand it to a protected name. Shell globs only match dot files
-// when the pattern itself starts with a dot; other candidates need two literal characters, so `*` stays usable.
+// when the pattern itself starts with a dot; protected-extension globs need two literal characters; non-dot protected
+// basenames need two literal characters in the filename stem so ordinary extension globs stay usable.
 function isSensitiveGlob(word, rules) {
   const baseName = baseNameOf(normaliseToken(word));
   if (!GLOB_CHARACTERS.test(baseName)) {
@@ -185,13 +199,19 @@ function isSensitiveGlob(word, rules) {
   } catch {
     return true;
   }
-  const literalLength = baseName.replace(/\[[^\]]*\]|[*?]/g, '').length;
-  return globCandidates(rules).some((name) => {
-    if (name.startsWith('.')) {
-      return baseName.startsWith('.') && pattern.test(name) && !isSafeExample(name, rules);
-    }
-    return literalLength >= 2 && pattern.test(name) && !isSafeExample(name, rules);
-  });
+  const literalLength = literalLengthOf(baseName);
+  const stemLiteralLength = literalLengthOf(stemOf(baseName));
+  const dotCandidates = [
+    ...rules.protectedBaseNames.filter((name) => name.startsWith('.')),
+    ...rules.protectedBaseNamePrefixes.filter((prefix) => prefix.startsWith('.')).map((prefix) => `${prefix}local`),
+  ];
+  const nonDotNames = [
+    ...rules.protectedBaseNames.filter((name) => !name.startsWith('.')),
+    ...rules.protectedBaseNamePrefixes.filter((prefix) => !prefix.startsWith('.')).map((prefix) => `${prefix}local`),
+  ];
+  return dotCandidates.some((name) => baseName.startsWith('.') && pattern.test(name) && !isSafeExample(name, rules))
+    || (literalLength >= 2 && rules.protectedExtensions.some((extension) => pattern.test(`file${extension}`)))
+    || (stemLiteralLength >= 2 && nonDotNames.some((name) => pattern.test(name) && !isSafeExample(name, rules)));
 }
 
 function evaluatePayload(payload, rules) {
