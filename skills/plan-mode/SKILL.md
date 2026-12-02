@@ -1,11 +1,11 @@
 ---
 name: plan-mode
-description: Research and produce a verified, commit-by-commit implementation plan saved under .git/agent-plans/ for execution in a separate session. Use only when the user explicitly invokes plan-mode or asks to enter plan mode.
+description: Research and produce a verified, commit-by-commit implementation plan saved under .git/agent-plans/ for execution in a separate session, then review each implemented step against it. Use only when the user explicitly invokes plan-mode, asks to enter plan mode, or asks to review a step of a saved plan.
 ---
 
 # Plan Mode
 
-Use this mode to design and verify a task before implementation, producing a self-contained handoff plan for `implement-mode` in a separate session.
+Use this mode to design and verify a task before implementation, producing a self-contained handoff plan for `implement-mode` in a separate session. The same mode reviews each implemented step against the plan.
 
 ## Rules
 
@@ -56,6 +56,15 @@ Write the plan file with these exact sections:
 - End-to-end checks to run after the final commit (and whether `review-risk` should run in isolated context).
 - Concrete rollback strategy for schema, config, or generated-output changes.
 ```
+
+## Review Role
+
+Run this role at each review point, in this session or a fresh one, or when the user asks to review a step of a saved plan. Load `references/review.md` and follow it.
+
+- **Read-only.** The reviewer never edits repository files. Fixes go back to the implementer as fix-up instructions.
+- **The implementer's report is a claim.** Re-run every check on the exact commit SHAs.
+- **Every change with its reason.** Lay the report out commit by commit and change by change, so the human can review it too. A change that no plan item explains is a finding.
+- **One severity rubric.** Grade findings with `review-risk`.
 
 ## Scripts
 

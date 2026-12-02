@@ -67,6 +67,23 @@ test('plan-mode and implement-mode define two-session commit-by-commit handoff',
   assert.match(impl, /Co-authored-by:/);
 });
 
+test('plan-mode owns the step review role with a change-by-change report', () => {
+  const skillRoot = path.join(root, 'skills', 'plan-mode');
+  const plan = fs.readFileSync(path.join(skillRoot, 'SKILL.md'), 'utf8');
+  const description = plan.match(/^description:\s*(.+)$/m)?.[1] || '';
+  assert.match(description, /review a step of a saved plan/i);
+  assert.match(plan, /## Review Role/);
+  assert.ok(plan.includes('`references/review.md`'), 'SKILL.md does not link references/review.md');
+
+  const review = fs.readFileSync(path.join(skillRoot, 'references', 'review.md'), 'utf8');
+  assert.match(review, /## Change-By-Change Report/);
+  assert.match(review, /^## Verdict Rules$/m);
+  assert.match(review, /untraced/i);
+  assert.match(review, /exact commit SHA/i);
+  assert.match(review, /same commit as its implementation/i);
+  assert.match(review, /`review-risk`/);
+});
+
 test('plan-mode ships and documents the general verification scripts', () => {
   const skillRoot = path.join(root, 'skills', 'plan-mode');
   const content = fs.readFileSync(path.join(skillRoot, 'SKILL.md'), 'utf8');
