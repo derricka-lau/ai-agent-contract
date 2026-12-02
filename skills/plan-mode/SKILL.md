@@ -20,6 +20,12 @@ Use this mode to design and verify a task before implementation, producing a sel
    - Also maintain or note the exact resolved path at the end of your reply so the next session can open it directly.
 2. If the active tool's sandbox blocks writing inside `.git/`, stop and ask the user to either approve writing to that `.git/` path or confirm a local untracked fallback (such as `.agent-plans/<slug>.md` excluded in `.git/info/exclude`). Never leave an untracked plan file exposed to `git status`.
 
+## Steps
+
+- A step groups consecutive commits that the implementer completes in one run and the reviewer reviews together, commit by commit.
+- Group commits that share one review concern. End a step before any commit that needs a fresh human decision or changes a public contract (API, schema, configuration or generated output).
+- Every step ends with a review point.
+
 ## Plan Structure
 
 Write the plan file with these exact sections:
@@ -30,6 +36,7 @@ Write the plan file with these exact sections:
 - **Branch / Base commit:** `<branch>` @ `<short-sha>`
 - **Decision Ledger mode:** `D1` | `D2` | `D3`
 - **Plan file:** `<resolved-path>`
+- **Roles:** Implementer: `implement-mode` in a fresh session, or a named external tool · Reviewer: `plan-mode` Review Role · Human: approves decisions and signs off each step
 
 ## Goal & Constraints
 - Concise problem statement, non-goals, and hard constraints.
@@ -42,18 +49,25 @@ Write the plan file with these exact sections:
 
 ## Commit-By-Commit Plan
 
-### Commit 1: `<type>(<scope>): <concise imperative summary>`
+### Step 1: <what this step delivers>
+
+#### Commit 1.1: `<type>(<scope>): <concise imperative summary>`
 - **Status:** [ ] Pending
 - **Purpose:** One sentence explaining why this commit exists.
 - **Files:** Exact paths to create, edit, or delete.
-- **First failing test (or no-test rationale):** Exact test file/case to add or update before editing implementation.
+- **First failing test (or no-test rationale):** Exact test file/case to add or update before editing implementation. The test goes in the same commit as its implementation, never in a test-only commit.
 - **Implementation steps:** Minimal concrete changes.
-- **Validation:** Exact targeted + broader commands to pass before commit sign-off.
+- **Validation:** Exact targeted + broader commands to pass before the commit is made.
 
-(Repeat for each commit; every commit must be small, single-purpose, independently reviewable, and use Conventional Commits with no `Co-authored-by:` or AI attribution.)
+#### Review point 1
+- **Reviewer re-runs:** Exact commands to repeat on each commit SHA, in CI's image where local tooling may differ.
+- **Exit:** The human approves the change-by-change report (`references/review.md`). Fix-ups are autosquashed before the next step starts.
+- **Rounds:** Round, verdict and commit SHAs, recorded as each review finishes.
+
+(Repeat for each step and commit; every commit must be small, single-purpose, independently reviewable, and use Conventional Commits with no `Co-authored-by:` or AI attribution.)
 
 ## Final Verification & Rollback
-- End-to-end checks to run after the final commit (and whether `review-risk` should run in isolated context).
+- End-to-end checks to run after the final step's review.
 - Concrete rollback strategy for schema, config, or generated-output changes.
 ```
 
@@ -79,5 +93,6 @@ General verification scripts for checking an implementer's work. They need only 
 
 Before ending the planning session, confirm:
 1. All material decisions for the plan are settled and recorded under `Approved Decisions`.
-2. Every planned commit has a valid Conventional Commit subject (≤72 chars, no trailing period), a first failing test (or approved no-test rationale), and a verification command.
-3. The plan file is written and its exact path is shared with the user for the `implement-mode` session.
+2. Every planned commit has a valid Conventional Commit subject (≤72 chars, no trailing period), a first failing test (or approved no-test rationale) in the same commit as its implementation, and a verification command. Every step ends with a review point.
+3. Walk the user through every planned commit and its reason, step by step, in the change-by-change layout of `references/review.md`, with planned files and changes in place of diffs.
+4. The plan file is written and its exact path is shared with the user for the `implement-mode` session.
