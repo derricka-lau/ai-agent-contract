@@ -48,7 +48,7 @@ Text matching is unsound for these: reordering two statements inside a function 
 | Outbound calls keep every parameter | `request_diff.py` | a changed default (streaming, retries, timeout, version, tool choice) | flip one parameter in one capture |
 | Side effects keep their shape and names | `shape_diff.py` | a disappeared or retyped field; an event or metric no longer emitted | drop one field from one record |
 | Quality, latency and cost do not regress beyond fixed thresholds | `rate_compare.py` | a lower pass rate; a p50 or p90 increase beyond the limit | a candidate with clearly fewer passes |
-| Uncommitted work equals what was verified | `snapshot.sh` | a commit whose tree differs from the verified snapshot | commit an extra change |
-| CI passes in CI's own environment | `ci_in_image.sh` | a pass that depends on local tools | run against an image missing a tool |
+| Uncommitted work equals what was verified | `plan-mode/scripts/snapshot.sh` | a commit whose tree differs from the verified snapshot | commit an extra change |
+| CI passes in CI's own environment | `plan-mode/scripts/ci_in_image.sh` | a pass that depends on local tools | run against an image missing a tool |
 
 The test suite for this skill runs every bundled script against both kinds of fixture.

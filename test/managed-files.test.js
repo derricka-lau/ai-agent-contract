@@ -759,7 +759,7 @@ test('shared skill folders allow only SKILL.md plus flat scripts and references'
   for (const allowed of [
     'plan-mode/SKILL.md',
     'migration-mode/scripts/mutants.py',
-    'migration-mode/scripts/ci_in_image.sh',
+    'plan-mode/scripts/ci_in_image.sh',
     'migration-mode/references/failure-modes.md',
   ]) {
     assert.equal(isAllowedSkillFile(allowed), true, allowed);
@@ -796,13 +796,15 @@ test('skill scripts and references install as plain files in every runtime and u
 
   runManagedInstall({ generatedRoot, home, shellRc, env, profile: 'prompt' });
 
-  const supportFiles = ['scripts/mutants.py', 'scripts/snapshot.sh', 'references/implementer-prompt.md'];
+  const supportFiles = ['migration-mode/scripts/mutants.py', 'plan-mode/scripts/snapshot.sh', 'migration-mode/references/implementer-prompt.md'];
   const targets = [];
   for (const runtime of ['.claude', '.codex', '.copilot', '.agents']) {
-    const skillRoot = path.join(home, runtime, 'skills', 'migration-mode');
-    assert.ok(fs.existsSync(path.join(skillRoot, 'SKILL.md')), `missing SKILL.md in ${runtime}`);
+    const skillsRoot = path.join(home, runtime, 'skills');
+    for (const skill of ['migration-mode', 'plan-mode']) {
+      assert.ok(fs.existsSync(path.join(skillsRoot, skill, 'SKILL.md')), `missing ${skill}/SKILL.md in ${runtime}`);
+    }
     for (const file of supportFiles) {
-      const target = path.join(skillRoot, file);
+      const target = path.join(skillsRoot, file);
       assert.equal(fs.statSync(target).mode & 0o777, 0o644, target);
       targets.push(target);
     }

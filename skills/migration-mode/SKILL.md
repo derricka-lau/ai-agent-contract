@@ -23,7 +23,7 @@ Change how a system is built without changing what it does, except for changes t
 - **Verifier (you):** inventories, behaviour mappings, framework research, probes, mutation runs, proofs, parity checks, CI and live comparisons. Never hand analysis-only work to the implementer.
 - **Implementer:** repository edits only, one prompt at a time, using `references/implementer-prompt.md`. Every prompt has a precondition gate: the expected HEAD and a clean tree.
 - **User:** approves decisions and commits. Give exact commit commands with explicit paths. Afterwards, confirm that `git rev-parse HEAD^{tree}` equals the tree of the snapshot you verified.
-- **Treat the implementer's report as a claim.** Re-run every check yourself on `scripts/snapshot.sh` output.
+- **Treat the implementer's report as a claim.** Re-run every check yourself on `plan-mode/scripts/snapshot.sh` output.
 
 ## Gates
 
@@ -87,12 +87,12 @@ For nondeterministic systems (anything with models, networks, concurrency or tim
 
 ## Proof Toolkit
 
-The scripts live in this skill's `scripts/` folder and use only the standard library. Run them with any Python 3.10+. Run `import_bindings.py dump` with the project's own interpreter, so project imports resolve.
+The scripts live in this skill's `scripts/` folder and use only the standard library. The two general verification scripts, `snapshot.sh` and `ci_in_image.sh`, belong to the parent `plan-mode` skill. Run them with any Python 3.10+. Run `import_bindings.py dump` with the project's own interpreter, so project imports resolve.
 
 | Script | Proves | Stack |
 | --- | --- | --- |
-| `snapshot.sh <repo> <path>...` | Records the working tree as a commit object without touching HEAD, the index or the files. Verify uncommitted work against this. | any |
-| `ci_in_image.sh <repo> <commit> <image> <command>` | Runs a CI job's command inside CI's image, on exactly that commit. | any |
+| `plan-mode/scripts/snapshot.sh <repo> <path>...` | Records the working tree as a commit object without touching HEAD, the index or the files. Verify uncommitted work against this. | any |
+| `plan-mode/scripts/ci_in_image.sh <repo> <commit> <image> <command>` | Runs a CI job's command inside CI's image, on exactly that commit. | any |
 | `mutants.py --tree <copy> --spec mutants.json [--package P] -- <test command>` | That each pin detects its rule. It refuses git work trees and requires a green unmutated run first; with `--package`, it checks that Python tests import the copy. | any |
 | `test_surface.py <repo> <base> <head> --map <file>` | That no test was removed, renamed or skipped without a map entry. Built-in patterns cover Python, JS/TS, PHP, Go, Java/Kotlin, C#, Ruby and Rust; extend them with `--pattern`. | any |
 | `request_diff.py <baseline_dir> <candidate_dir> [--group KEY]` | That captured outbound requests keep every parameter, grouped by endpoint, model or operation. | any |

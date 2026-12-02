@@ -67,6 +67,16 @@ test('plan-mode and implement-mode define two-session commit-by-commit handoff',
   assert.match(impl, /Co-authored-by:/);
 });
 
+test('plan-mode ships and documents the general verification scripts', () => {
+  const skillRoot = path.join(root, 'skills', 'plan-mode');
+  const content = fs.readFileSync(path.join(skillRoot, 'SKILL.md'), 'utf8');
+  const scripts = fs.readdirSync(path.join(skillRoot, 'scripts')).sort();
+  assert.deepEqual(scripts, ['ci_in_image.sh', 'snapshot.sh']);
+  for (const script of scripts) {
+    assert.ok(content.includes(`\`scripts/${script}`), `SKILL.md does not document ${script}`);
+  }
+});
+
 test('migration-mode is opt-in, gated and ships its proof scripts and references', () => {
   const skillRoot = path.join(root, 'skills', 'migration-mode');
   const content = fs.readFileSync(path.join(skillRoot, 'SKILL.md'), 'utf8');
@@ -81,9 +91,9 @@ test('migration-mode is opt-in, gated and ships its proof scripts and references
   assert.match(content, /Never bend a pin/);
 
   const scripts = fs.readdirSync(path.join(skillRoot, 'scripts')).sort();
-  assert.deepEqual(scripts, ['ast_move_check.py', 'ci_in_image.sh', 'import_bindings.py', 'mutants.py', 'rate_compare.py', 'reachability.py',
-    'request_diff.py', 'shape_diff.py', 'snapshot.sh', 'test_surface.py']);
-  for (const script of scripts) {
+  assert.deepEqual(scripts, ['ast_move_check.py', 'import_bindings.py', 'mutants.py', 'rate_compare.py', 'reachability.py',
+    'request_diff.py', 'shape_diff.py', 'test_surface.py']);
+  for (const script of [...scripts, 'plan-mode/scripts/snapshot.sh', 'plan-mode/scripts/ci_in_image.sh']) {
     assert.ok(content.includes(`\`${script}`), `SKILL.md does not document ${script}`);
   }
   const references = fs.readdirSync(path.join(skillRoot, 'references')).sort();

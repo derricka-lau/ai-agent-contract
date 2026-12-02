@@ -57,6 +57,15 @@ Write the plan file with these exact sections:
 - Concrete rollback strategy for schema, config, or generated-output changes.
 ```
 
+## Scripts
+
+General verification scripts for checking an implementer's work. They need only git, plus Docker for `ci_in_image.sh`. `migration-mode` uses them too.
+
+| Script | Proves |
+| --- | --- |
+| `scripts/snapshot.sh <repo> <path>...` | Records the working tree as a commit object without touching HEAD, the index or the files. Verify uncommitted work against this, and later confirm that `git rev-parse HEAD^{tree}` equals the snapshot's tree. |
+| `scripts/ci_in_image.sh <repo> <commit> <image> <command>` | Runs a CI job's command inside CI's image on exactly that commit. Read the output as well as the exit status. |
+
 ## Exit Criteria
 
 Before ending the planning session, confirm:
