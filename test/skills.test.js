@@ -74,8 +74,6 @@ test('plan-mode and implement-mode define two-session commit-by-commit handoff',
   assert.match(impl, /Do not start the next step until the user explicitly signs off/i);
   assert.match(impl, /git commit --fixup/);
   assert.match(impl, /GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash/);
-  assert.match(impl, /Conventional Commit/);
-  assert.match(impl, /Co-authored-by:/);
 });
 
 test('plan-mode owns the step review role with a change-by-change report', () => {

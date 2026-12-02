@@ -91,7 +91,7 @@ Checklist: each item from `Test Case Planning` -> case IDs, or `not applicable: 
 - **Exit:** The human approves the change-by-change report (`references/review.md`). Fix-ups are autosquashed before the next step starts.
 - **Rounds:** Round, verdict and commit SHAs, recorded as each review finishes.
 
-(Repeat for each step and commit; every commit must be small, single-purpose, independently reviewable, and use Conventional Commits with no `Co-authored-by:` or AI attribution.)
+(Repeat for each step and commit; every commit must be small, single-purpose and independently reviewable.)
 
 ## Final Verification & Rollback
 - End-to-end checks to run after the final step's review.
@@ -121,6 +121,6 @@ General verification scripts for checking an implementer's work. They need only 
 Before ending the planning session, confirm:
 1. All material decisions for the plan are settled and recorded under `Approved Decisions`.
 2. The user has approved the `Test Cases` table. Every checklist item has case IDs or `not applicable: <reason>`, and every case is assigned to a commit.
-3. Every planned commit has a valid Conventional Commit subject (≤72 chars, no trailing period), its test cases with the first failing one named (or an approved no-test rationale) in the same commit as its implementation, and a verification command. Every step ends with a review point.
+3. Every planned commit has a subject, its test cases with the first failing one named (or an approved no-test rationale) in the same commit as its implementation, and a verification command. Every step ends with a review point.
 4. Walk the user through every planned commit and its reason, step by step, in the change-by-change layout of `references/review.md`, with planned files and changes in place of diffs.
 5. The plan file is written and its exact path is shared with the user for the `implement-mode` session.
