@@ -95,6 +95,22 @@ test('plan-mode owns the step review role with a change-by-change report', () =>
   assert.match(review, /`review-risk`/);
 });
 
+test('plan-mode lists every test case and edge case for approval before implementation', () => {
+  const read = (...parts) => fs.readFileSync(path.join(root, 'skills', ...parts), 'utf8');
+  const plan = read('plan-mode', 'SKILL.md');
+  assert.match(plan, /## Test Cases/);
+  for (const item of ['Empty or missing input', 'Boundaries and limits', 'Invalid or malformed input', 'Error and failure paths',
+    'Permissions and trust boundaries', 'Concurrency, ordering and repeated runs', 'Compatibility']) {
+    assert.ok(plan.includes(`**${item}:**`), `edge-case checklist is missing ${item}`);
+  }
+  assert.match(plan, /not applicable: <reason>/);
+  assert.match(plan, /descriptions, not test code/i);
+  assert.match(plan, /\*\*Test cases:\*\*/);
+  assert.match(plan, /user has approved the `Test Cases` table/i);
+  assert.match(read('plan-mode', 'references', 'review.md'), /test case ID/i);
+  assert.match(read('implement-mode', 'SKILL.md'), /only the test cases the plan assigns/i);
+});
+
 test('migration-mode is a plan-mode sub-role chosen by plan type', () => {
   const read = (...parts) => fs.readFileSync(path.join(root, 'skills', ...parts), 'utf8');
   const plan = read('plan-mode', 'SKILL.md');

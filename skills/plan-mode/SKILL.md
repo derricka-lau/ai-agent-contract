@@ -13,6 +13,21 @@ Use this mode to design and verify a task before implementation, producing a sel
 - **Verify external assumptions with `web-research`.** Load and follow the `web-research` skill whenever the task touches external libraries, framework versions, CLI/tool schemas, security controls, or architecture trade-offs. Keep research lean for stable local code; go deeper when uncertainty or risk justifies it.
 - **Choose the plan type.** If the task must keep behaviour while changing how the system is built (framework, SDK, language or runtime version, data store, platform or structure), present plan type `migration` as a Decision Ledger choice. Once it is approved, load `migration-mode` and add its gates and bookkeeping to the plan. Otherwise the plan type is `standard`.
 - **Settle material choices now.** Surface material engineering decisions through the active Decision Ledger mode (`D1`/`D2`/`D3`) during planning so `implement-mode` can execute without re-asking settled choices.
+- **Test cases before commits.** Work out every test case, edge cases included, before detailing the commits. Present the `Test Cases` table to the user as its own Decision Ledger step and record their approval.
+
+## Test Case Planning
+
+Record test cases as descriptions, not test code. For each behaviour the change touches, go through this checklist and record each item as one or more case IDs, or as `not applicable: <reason>`:
+
+- **Empty or missing input:** empty collections and strings, absent or null fields, no results.
+- **Boundaries and limits:** minimum, maximum and one either side; every cap, threshold, timeout and retry count.
+- **Invalid or malformed input:** wrong types, bad formats, oversized or unexpected values.
+- **Error and failure paths:** a dependency failing, timing out or returning nonsense. Assert attempt or call counts, so an unscripted failure cannot satisfy the test.
+- **Permissions and trust boundaries:** unauthorised callers, access across users or tenants, injection and path handling.
+- **Concurrency, ordering and repeated runs:** parallel calls, out-of-order events, retries, partial failure, and running twice with the same result.
+- **Compatibility:** existing data, configuration and callers keep working, or the break is an approved decision.
+
+Assign every case to the commit that implements it. Adding, changing or dropping a case after approval is a plan divergence.
 
 ## Plan Storage
 
@@ -50,6 +65,15 @@ Write the plan file with these exact sections:
 ## Approved Decisions
 - Record every Decision Ledger choice settled during planning so `implement-mode` treats them as approved within scope.
 
+## Test Cases
+Approved by the user on <date>. Descriptions, not test code.
+
+| ID | Behaviour | Kind | Given / When / Then | Expected | Commit |
+| --- | --- | --- | --- | --- | --- |
+| T1 | ... | normal / edge / error / security / compatibility | ... | ... | 1.1 |
+
+Checklist: each item from `Test Case Planning` -> case IDs, or `not applicable: <reason>`.
+
 ## Commit-By-Commit Plan
 
 ### Step 1: <what this step delivers>
@@ -58,7 +82,7 @@ Write the plan file with these exact sections:
 - **Status:** [ ] Pending
 - **Purpose:** One sentence explaining why this commit exists.
 - **Files:** Exact paths to create, edit, or delete.
-- **First failing test (or no-test rationale):** Exact test file/case to add or update before editing implementation. The test goes in the same commit as its implementation, never in a test-only commit.
+- **Test cases:** Case IDs from `Test Cases` (fails first: `T<n>`) and the exact test file each one lands in, or an approved no-test rationale. Each test goes in the same commit as its implementation, never in a test-only commit.
 - **Implementation steps:** Minimal concrete changes.
 - **Validation:** Exact targeted + broader commands to pass before the commit is made.
 
@@ -96,6 +120,7 @@ General verification scripts for checking an implementer's work. They need only 
 
 Before ending the planning session, confirm:
 1. All material decisions for the plan are settled and recorded under `Approved Decisions`.
-2. Every planned commit has a valid Conventional Commit subject (≤72 chars, no trailing period), a first failing test (or approved no-test rationale) in the same commit as its implementation, and a verification command. Every step ends with a review point.
-3. Walk the user through every planned commit and its reason, step by step, in the change-by-change layout of `references/review.md`, with planned files and changes in place of diffs.
-4. The plan file is written and its exact path is shared with the user for the `implement-mode` session.
+2. The user has approved the `Test Cases` table. Every checklist item has case IDs or `not applicable: <reason>`, and every case is assigned to a commit.
+3. Every planned commit has a valid Conventional Commit subject (≤72 chars, no trailing period), its test cases with the first failing one named (or an approved no-test rationale) in the same commit as its implementation, and a verification command. Every step ends with a review point.
+4. Walk the user through every planned commit and its reason, step by step, in the change-by-change layout of `references/review.md`, with planned files and changes in place of diffs.
+5. The plan file is written and its exact path is shared with the user for the `implement-mode` session.

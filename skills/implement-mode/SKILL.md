@@ -21,8 +21,8 @@ Use this mode in a fresh session to execute a plan created by `plan-mode`, one s
 
 Within the authorised step, execute **strictly one pending (`[ ]`) commit at a time** in order:
 
-1. **Restate the current commit** (ID, Conventional Commit subject, files, and first failing test).
-2. **Test first:** Add or update the planned failing automated test and run it to confirm it fails for the intended reason (unless the plan records an explicitly approved no-test rationale). Keep the failure line for the report.
+1. **Restate the current commit** (ID, Conventional Commit subject, files, and test case IDs).
+2. **Test first:** Write tests for only the test cases the plan assigns to this commit, starting with the one marked to fail first, and run it to confirm it fails for the intended reason (unless the plan records an explicitly approved no-test rationale). Keep the failure line for the report. If a case the plan does not list is needed, stop: that is a plan divergence.
 3. **Implement minimally:** Apply only the changes scoped to this commit. Do not work ahead into later commits or perform unrelated cleanup.
 4. **Validate:** Run the commit's targeted test, then the repository's relevant format, lint, type-check, and broader tests.
 5. **Commit locally:** Stage only this commit's files, so the test lands in the same commit as its implementation, and commit with the planned subject (≤72 chars, no trailing period, no `Co-authored-by:` trailer, no AI/tool attribution). Never push. Update the commit's status in the plan file from `[ ] Pending` to `[x] Committed (<short-sha>)`.

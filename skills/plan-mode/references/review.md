@@ -15,6 +15,7 @@ Run every check on the exact commit SHA, never on a working tree that may have m
 
 - **Scope:** every changed file is in the commit's planned `Files`. A change that no plan item, approved decision or test explains is untraced.
 - **Test with implementation:** each commit carries its failing test in the same commit as its implementation. Prove it failed first: on the parent commit, with only the commit's test files applied, the test fails for the intended reason; on the commit itself, it passes. An approved no-test rationale in the plan replaces this check.
+- **Test cases:** every test case ID the plan assigns to the commit has a test in that commit that asserts the expected result. A missing case is a finding, and a test with no case ID is untraced.
 - **Decisions:** the commit stays within `Approved Decisions`. A new material choice made silently is a finding.
 - **Subject and hygiene:** the subject equals the planned Conventional Commit subject (72 characters or fewer, no trailing period), and there is no AI or tool attribution. There are also no debug statements, commented-out code, blanket suppressions or superseded tests left behind.
 - **Validation:** re-run the commit's planned validation commands on that SHA. Use `scripts/ci_in_image.sh` wherever local tooling may differ from CI, and read the output as well as the exit status.
@@ -37,6 +38,7 @@ Plan: `<path>` · Step base: `<sha>` · Commits: `<sha>` <id>, `<sha>` <id>
 | --- | --- | --- | --- | --- | --- |
 | 1 | ... | ... | Commit <id>, implementation step 2 | `<command>` -> `<result line>` | OK |
 
+- Test cases: `T<n>` -> `<test name>` OK | missing, for each case assigned to this commit.
 - Fail-first: `<test>` fails on `<sha>^` with "<reason>" and passes on `<sha>`.
 - Validation: `<command>` -> `<result line>`.
 - Commit verdict: Approve | Fix required
