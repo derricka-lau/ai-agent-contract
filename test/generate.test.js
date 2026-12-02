@@ -138,6 +138,7 @@ test('generated contracts include concise governance, approval modes, commit rul
   assert.match(contract, /replacement behaviour passes/i);
   assert.match(contract, /external or version-sensitive assumptions/i);
   assert.match(contract, /small, independently reviewable commits/i);
+  assert.match(contract, /don't split one behaviour across commits/i);
   assert.match(contract, /Conventional Commits/i);
   assert.match(contract, /Co-authored-by:/);
   assert.match(contract, /Apply the active review mode \(`D1`, `D2`, or `D3`\)/);

@@ -62,6 +62,7 @@ test('plan-mode and implement-mode define two-session commit-by-commit handoff',
   assert.match(plan, /#### Commit 1\.1:/);
   assert.match(plan, /#### Review point 1/);
   assert.match(plan, /same commit as its implementation/i);
+  assert.match(plan, /every commit gets its own review round before it lands/i);
   assert.match(plan, /walk the user through every planned commit/i);
 
   const impl = fs.readFileSync(path.join(root, 'skills', 'implement-mode', 'SKILL.md'), 'utf8');

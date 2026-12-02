@@ -32,9 +32,8 @@ Assign every case to its implementing commit. Adding, changing, or dropping a ca
 ## Plan Storage And Steps
 
 - Resolve the path with `git rev-parse --git-path agent-plans/<slug>.md` and share it at the end of your reply. If `.git/` is sandbox-blocked, ask for approval or a `.git/info/exclude`d fallback; never leave plans visible to `git status`.
-- A step groups related commits sharing one review concern; end a step before a fresh human decision or public-contract change. Every step ends with a review point.
-- Within a step, the implementer executes one pending commit at a time, uncommitted, reviewed via `scripts/snapshot.sh`. Final git history must match planned commits 1-to-1 (no test-only, split, or review-fix commits).
-- In a `migration` plan, each step is exactly one commit (see `migration-mode`).
+- Every commit gets its own review round before it lands (uncommitted, verified via `scripts/snapshot.sh`), keeping git history 1-to-1 with planned commits (no test-only, split, or review-fix commits).
+- A step groups related commits and ends before a fresh human decision or public-contract change. In a `migration` plan, each step is exactly one commit (see `migration-mode`).
 
 ## Plan Structure
 
@@ -78,9 +77,9 @@ Checklist: each `Test Case Planning` item -> case IDs or `not applicable: <reaso
 - **Validation:** Exact targeted + broader commands to pass before stopping for review.
 
 #### Review point 1
-- **Reviewer re-runs:** Exact commands to repeat on the snapshot SHA (`scripts/snapshot.sh`), in CI's image where local tooling differs.
-- **Exit:** Human approves the change-by-change report (`references/review.md`) and signs off; `HEAD^{tree}` matches the verified snapshot before advancing.
-- **Rounds:** Round, verdict, snapshot SHA, final commit SHA.
+- **Reviewer re-runs:** Commands to repeat per commit on its snapshot SHA (`scripts/snapshot.sh`), in CI's image where local tooling differs.
+- **Exit:** Human approves the change-by-change report (`references/review.md`) per commit; `HEAD^{tree}` matches the verified snapshot before advancing.
+- **Rounds:** Commit ID, round, verdict, snapshot SHA, final commit SHA.
 
 ## Final Verification & Rollback
 - End-to-end checks after the final step and concrete rollback strategy.
@@ -103,6 +102,6 @@ At each review point (or when asked to review a step), load and follow `referenc
 
 1. All material decisions are recorded under `Approved Decisions`.
 2. The user has approved the `Test Cases` table; every checklist item is covered and every case is assigned to a commit.
-3. Every planned commit has a subject, assigned test cases (with fail-first named, in the same commit as its implementation), and validation commands; every step ends with a review point.
+3. Every planned commit has a subject, assigned test cases (with fail-first named, in the same commit as its implementation), validation commands, and a review round.
 4. Walk the user through every planned commit and its reason in the change-by-change layout of `references/review.md`.
 5. Write the plan file and share its resolved path.
