@@ -38,8 +38,8 @@ Assign every case to the commit that implements it. Adding, changing or dropping
 
 ## Steps
 
-- A step groups consecutive commits that the implementer completes in one run and the reviewer reviews together, commit by commit.
-- Group commits that share one review concern. End a step before any commit that needs a fresh human decision or changes a public contract (API, schema, configuration or generated output).
+- A step groups related commits that share one review concern. End a step before any commit that needs a fresh human decision or changes a public contract (API, schema, configuration or generated output).
+- Within a step, the implementer executes one pending commit at a time and leaves changes uncommitted for review via `scripts/snapshot.sh`. Each commit lands only after review approval and human sign-off.
 - Every step ends with a review point.
 - In a `migration` plan, each step is exactly one commit (see `migration-mode`).
 
@@ -84,12 +84,12 @@ Checklist: each item from `Test Case Planning` -> case IDs, or `not applicable: 
 - **Files:** Exact paths to create, edit, or delete.
 - **Test cases:** Case IDs from `Test Cases` (fails first: `T<n>`) and the exact test file each one lands in, or an approved no-test rationale. Each test goes in the same commit as its implementation, never in a test-only commit.
 - **Implementation steps:** Minimal concrete changes.
-- **Validation:** Exact targeted + broader commands to pass before the commit is made.
+- **Validation:** Exact targeted + broader commands to pass before stopping for review.
 
 #### Review point 1
-- **Reviewer re-runs:** Exact commands to repeat on each commit SHA, in CI's image where local tooling may differ.
-- **Exit:** The human approves the change-by-change report (`references/review.md`). Fix-ups are autosquashed before the next step starts.
-- **Rounds:** Round, verdict and commit SHAs, recorded as each review finishes.
+- **Reviewer re-runs:** Exact commands to repeat on the snapshot SHA (`scripts/snapshot.sh`), in CI's image where local tooling may differ.
+- **Exit:** The human approves the change-by-change report (`references/review.md`) and commits (or explicitly authorises the commit); `HEAD^{tree}` matches the verified snapshot before advancing.
+- **Rounds:** Round, verdict, snapshot SHA and final commit SHA, recorded as each review finishes.
 
 (Repeat for each step and commit; every commit must be small, single-purpose and independently reviewable.)
 
@@ -102,8 +102,8 @@ Checklist: each item from `Test Case Planning` -> case IDs, or `not applicable: 
 
 Run this role at each review point, in this session or a fresh one, or when the user asks to review a step of a saved plan. Load `references/review.md` and follow it.
 
-- **Read-only.** The reviewer never edits repository files. Fixes go back to the implementer as fix-up instructions.
-- **The implementer's report is a claim.** Re-run every check on the exact commit SHAs.
+- **Read-only.** The reviewer never edits repository files. Fixes go back to the implementer as instructions to update the uncommitted working tree.
+- **The implementer's report is a claim.** Snapshot the uncommitted working tree with `scripts/snapshot.sh` and re-run every check on that exact snapshot SHA.
 - **Every change with its reason.** Lay the report out commit by commit and change by change, so the human can review it too. A change that no plan item explains is a finding.
 - **One severity rubric.** Grade findings with `review-risk`.
 

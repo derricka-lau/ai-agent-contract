@@ -72,8 +72,9 @@ test('plan-mode and implement-mode define two-session commit-by-commit handoff',
   assert.match(impl, /Never push/);
   assert.match(impl, /stop at the step's review point/i);
   assert.match(impl, /Do not start the next step until the user explicitly signs off/i);
-  assert.match(impl, /git commit --fixup/);
-  assert.match(impl, /GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash/);
+  assert.match(impl, /leave changes uncommitted/i);
+  assert.match(impl, /Do not run `git commit`/i);
+  assert.match(impl, /HEAD\^\{tree\}/);
 });
 
 test('plan-mode owns the step review role with a change-by-change report', () => {
@@ -88,7 +89,8 @@ test('plan-mode owns the step review role with a change-by-change report', () =>
   assert.match(review, /## Change-By-Change Report/);
   assert.match(review, /^## Verdict Rules$/m);
   assert.match(review, /untraced/i);
-  assert.match(review, /exact commit SHA/i);
+  assert.match(review, /snapshot SHA/i);
+  assert.match(review, /scripts\/snapshot\.sh/);
   assert.match(review, /same commit as its implementation/i);
   assert.match(review, /`review-risk`/);
 });
