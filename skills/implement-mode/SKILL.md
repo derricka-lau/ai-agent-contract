@@ -5,57 +5,36 @@ description: Execute a saved plan from .git/agent-plans/ one commit at a time, t
 
 # Implement Mode
 
-Use this mode in a fresh session to execute a plan created by `plan-mode`, one step at a time and strictly one planned commit at a time within it, leaving changes uncommitted until review and sign-off.
+Execute a `plan-mode` plan in a fresh session, strictly one planned commit at a time, leaving changes uncommitted until review and sign-off so git history matches the plan 1-to-1.
 
 ## Startup
 
-1. Locate the plan file:
-   - Use the path provided by the user, or inspect `$(git rev-parse --git-path agent-plans)` to find the active plan file (or the confirmed fallback path if `.git/` was sandbox-blocked).
-   - If multiple plans exist and the user did not specify one, list them and ask which plan to execute.
-2. Read the plan completely and verify current `git status` and `HEAD` against the plan's base branch/commit.
-3. Treat every entry under `Approved Decisions` as already approved within its agreed scope — do not re-ask settled decisions.
-4. If the plan type is `migration`, also load `migration-mode` and follow its implementer rules.
-5. Confirm which step and pending commit the user has authorised. Record `HEAD` as the base commit. Do not run `git commit` or `git push`.
+1. Locate the plan file (user path or `$(git rev-parse --git-path agent-plans)`; ask if multiple exist).
+2. Read the plan completely and verify `git status` and `HEAD` against the plan's base/previous commit.
+3. Treat `Approved Decisions` as settled within scope. If plan type is `migration`, also load `migration-mode`.
+4. Confirm which pending commit is authorised. Do not run `git commit` or `git push`.
 
 ## Step Loop
 
-Within the authorised step, execute **strictly one pending (`[ ]`) commit at a time** in order:
+Execute **strictly one pending (`[ ]`) commit at a time** in order:
 
-1. **Restate the current commit** (ID, subject, files, and test case IDs).
-2. **Test first:** Write tests for only the test cases the plan assigns to this commit, starting with the one marked to fail first, and run it to confirm it fails for the intended reason (unless the plan records an explicitly approved no-test rationale). Keep the failure line for the report. If a case the plan does not list is needed, stop: that is a plan divergence.
-3. **Implement minimally:** Apply only the changes scoped to this commit so the test lands in the same commit as its implementation. Do not work ahead into later commits or perform unrelated cleanup.
-4. **Validate:** Run the commit's targeted test, then the repository's relevant format, lint, type-check, and broader tests.
-5. **Leave changes uncommitted and stop:** Do not run `git commit`, do not mark the commit complete in the plan file, and never push. Present the exact proposed commit message and commit command (explicit paths, planned subject and body) and stop at the step's review point.
+1. **Restate** the commit ID, subject, files, and assigned test case IDs.
+2. **Test first:** write tests for only the test cases the plan assigns to this commit, run the fail-first case and keep its failure line (unless a no-test rationale is approved). Any unlisted case is a plan divergence.
+3. **Implement minimally:** edit only scoped files so the test lands in the same commit as its implementation.
+4. **Validate:** run the targeted test, then format, lint, type-check, and broader tests.
+5. **Leave changes uncommitted and stop:** do not run `git commit`, do not tick the plan, and never push. Stop at the step's review point with:
+   - base `HEAD`, commit ID/subject, and `git status --short`;
+   - fail-first and passing evidence plus validation results;
+   - the exact proposed commit command (explicit paths and planned message);
+   - any deviation or uncovered issue.
 
-Stop early when a precondition fails, a check fails in a way the plan does not cover, or the plan diverges (see below).
+## Review And Sign-Off
 
-## Review Point
+- The `plan-mode` Review Role verifies the uncommitted tree via `plan-mode/scripts/snapshot.sh`. Apply any fix instructions into the same uncommitted tree and re-validate — never create extra review-fix or test-only commits.
+- **Do not start the next commit until this one lands, and do not start the next step until the user explicitly signs off.**
+- After approval and sign-off, once committed (by the user or when explicitly authorised), confirm `git rev-parse HEAD^{tree}` equals the verified snapshot's tree, update the plan from `[ ] Pending` to `[x] Committed (<short-sha>)`, and only then advance. Never push unless asked.
 
-Stop at the step's review point with the commit's changes uncommitted and report:
-- the base commit (`HEAD`), the planned commit ID and subject, and the exact files changed (`git status --short`);
-- the fail-first evidence (the failure line before, the passing run after);
-- the validation commands and their results;
-- the exact proposed commit command (explicit paths and planned message);
-- any deviation from the plan, any file changed outside the plan, and anything the plan does not cover.
+## Plan Divergence And Completion
 
-The reviewer (the `plan-mode` Review Role) treats this report as a claim, snapshots the uncommitted working tree with `plan-mode/scripts/snapshot.sh`, and verifies every check on that snapshot SHA. For each fix instruction, edit the same uncommitted working tree in place, re-validate, and report again for the next review round without creating extra commits.
-
-**Do not start the next commit until this commit lands, and do not start the next step until the user explicitly signs off** after the review approves it.
-
-## Committing After Sign-Off
-
-Once the review approves and the user signs off:
-- The user runs the exact commit command (explicit paths and planned message), or explicitly authorises you to run it. Never push unless explicitly asked.
-- Confirm that `git rev-parse HEAD^{tree}` equals the tree of the verified snapshot commit, then update the commit's status in the plan file from `[ ] Pending` to `[x] Committed (<short-sha>)`.
-- Only then advance to the next pending commit.
-
-## Handling Plan Divergence
-
-- If codebase reality contradicts the plan, a test reveals an unexpected constraint, or a new material decision arises outside `Approved Decisions`, **stop immediately** and present a Decision Ledger entry before modifying scope or deviating from the plan.
-- Update the plan file once the user chooses the updated direction.
-
-## Completion
-
-After the final step is signed off and committed:
-1. Run the plan's `Final Verification` checks.
-2. Report all created commits (`git log` summary), validations run and residual risks. Push only with the user's explicit approval, and ask whether to remove or retain the plan file under `agent-plans/`.
+- If reality contradicts the plan or a new material decision arises outside `Approved Decisions`, stop and present a Decision Ledger entry before changing scope, then update the plan.
+- After the final commit lands, run `Final Verification`, report `git log` (confirming 1-to-1 match with the plan), validations, and residual risks, and ask whether to keep or remove the plan file.

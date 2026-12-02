@@ -91,8 +91,15 @@ test('plan-mode owns the step review role with a change-by-change report', () =>
   assert.match(review, /untraced/i);
   assert.match(review, /snapshot SHA/i);
   assert.match(review, /scripts\/snapshot\.sh/);
+  assert.match(review, /git log --format='%h %s'/);
+  assert.match(review, /1-to-1/);
   assert.match(review, /same commit as its implementation/i);
   assert.match(review, /`review-risk`/);
+
+  const impl = fs.readFileSync(path.join(root, 'skills', 'implement-mode', 'SKILL.md'), 'utf8');
+  const combinedWords = [plan, review, impl]
+    .reduce((sum, text) => sum + text.trim().split(/\s+/).length, 0);
+  assert.ok(combinedWords < 2000, `plan/review/implement skills should stay concise (got ${combinedWords} words)`);
 });
 
 test('plan-mode lists every test case and edge case for approval before implementation', () => {

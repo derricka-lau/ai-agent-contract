@@ -145,15 +145,16 @@ test('generated contracts include concise governance, approval modes, commit rul
   assert.match(contract, /remains approved within its agreed scope/i);
   assert.match(contract, /Load the `decision-ledger` skill/i);
   assert.match(contract, /Wait for the user's choice before continuing\./);
-  assert.match(contract, /Compatible Antigravity installations/);
 
   const wordCount = contract.trim().split(/\s+/).length;
-  assert.ok(wordCount < 1500, `baseline contract should stay concise (got ${wordCount} words)`);
+  assert.ok(wordCount < 950, `baseline contract should stay concise (got ${wordCount} words)`);
 
   const workflow = fs.readFileSync(path.join(outputRoot, 'codex', 'prompts', 'workflow.md'), 'utf8');
   assert.match(workflow, /Execution And Delegation Policy/);
   assert.match(workflow, /one main agent loop/i);
   assert.match(workflow, /independent parallel work/i);
+  const workflowWordCount = workflow.trim().split(/\s+/).length;
+  assert.ok(workflowWordCount < 300, `workflow prompt should stay concise (got ${workflowWordCount} words)`);
 });
 
 test('test instructions apply to the common test file naming conventions', { skip: typeof path.matchesGlob !== 'function' && 'path.matchesGlob is unavailable' }, () => {
