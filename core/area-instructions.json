@@ -1,6 +1,6 @@
 {
   "backend": {
-    "applyTo": "**/*.{php,py,rb,go,java,cs}",
+    "applyTo": "**/*.{php,py,rb,go,java,rs,cs}",
     "title": "Backend Instructions",
     "body": [
       "Prefer framework-native patterns and existing abstractions.",
@@ -20,7 +20,7 @@
     ]
   },
   "tests": {
-    "applyTo": "**/{*Test,*Spec,*.test,*.spec,test_*,*_test}.{php,ts,tsx,js,jsx,py,go}",
+    "applyTo": "**/{*Test,*Spec,*.test,*.spec,test_*,*_test}.{php,ts,tsx,js,jsx,py,go,java,rs}",
     "title": "Test Instructions",
     "body": [
       "Prefer behavioural assertions over implementation details.",

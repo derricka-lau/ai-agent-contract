@@ -13,15 +13,38 @@ test('canonical skill catalogue contains only focused, non-duplicated skills', (
 
   assert.deepEqual(skills, [
     'decision-ledger',
+    'golang',
     'implement-mode',
+    'java',
     'migration-mode',
     'php-cakephp',
     'plan-mode',
     'python',
     'review-risk',
+    'rust',
     'typescript-react',
     'web-research',
   ]);
+});
+
+test('language skills enforce strict concrete typing and forbid unnecessary top types', () => {
+  const expectedRules = [
+    ['golang', /interface\{\}/, /concrete/i, /go test/],
+    ['java', /\bObject\b/, /raw types/i, /JUnit/i],
+    ['php-cakephp', /\bmixed\b/, /covariant/i, /phpunit/i],
+    ['python', /typing\.Any/, /covariant/i, /pytest/],
+    ['rust', /dyn Any/, /serde_json::Value/, /cargo test/],
+    ['typescript-react', /\bany\b/, /\bunknown\b/, /strict: true/],
+  ];
+
+  for (const [name, topTypePattern, narrowingPattern, testToolPattern] of expectedRules) {
+    const content = fs.readFileSync(path.join(root, 'skills', name, 'SKILL.md'), 'utf8');
+    assert.match(content, new RegExp(`^name:\\s*${name}$`, 'm'), `${name} frontmatter name mismatch`);
+    assert.match(content, /^description:\s*.+/m, `${name} missing frontmatter description`);
+    assert.match(content, topTypePattern, `${name} missing top-type restriction`);
+    assert.match(content, narrowingPattern, `${name} missing narrowing/concrete return guidance`);
+    assert.match(content, testToolPattern, `${name} missing test command/tool guidance`);
+  }
 });
 
 test('web-research skill is strictly opt-in and tool-agnostic across frontmatter and body', () => {

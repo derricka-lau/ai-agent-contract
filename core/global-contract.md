@@ -19,7 +19,8 @@
 - Surface material recurring or irreversible total engineering and operating cost (implementation, review, maintenance, migration, CI, runtime, API, network, storage) before implementation.
 
 ## Standards, Precedence, And Scope
-- Match local conventions, strict types, framework-native patterns, dependency direction, and British English in user-facing text/docs.
+- Match local conventions, framework-native patterns, dependency direction, and British English in user-facing text/docs.
+- Enforce strict types: forbid `any`, `mixed`, `Any`, or raw/untyped types unless forced by interface contravariance or external boundaries; keep narrow covariant return types.
 - Keep one authoritative source per rule, value, schema, or behaviour; generated/installed files are outputs, never sources of truth.
 - Verify external or version-sensitive assumptions against primary sources or local code; state plainly when unverified.
 - Precedence: platform/security constraints -> most specific source -> latest applicable, explicitly approved decision. Update superseded docs once settled.

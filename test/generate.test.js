@@ -128,6 +128,9 @@ test('generated contracts include concise governance, approval modes, commit rul
   const antigravityContract = fs.readFileSync(path.join(outputRoot, 'antigravity', 'rules', 'AGENTS.md'), 'utf8');
   assert.equal(antigravityContract, contract);
 
+  assert.match(contract, /Match local conventions/i);
+  assert.match(contract, /Enforce strict types: forbid `any`, `mixed`, `Any`, or raw\/untyped types/i);
+  assert.match(contract, /covariant return types/i);
   assert.match(contract, /total engineering and operating cost/i);
   assert.match(contract, /Do not ship coding workarounds/i);
   assert.match(contract, /one authoritative source/i);
@@ -158,9 +161,13 @@ test('generated contracts include concise governance, approval modes, commit rul
   assert.ok(workflowWordCount < 300, `workflow prompt should stay concise (got ${workflowWordCount} words)`);
 });
 
-test('test instructions apply to the common test file naming conventions', { skip: typeof path.matchesGlob !== 'function' && 'path.matchesGlob is unavailable' }, () => {
-  const { applyTo } = JSON.parse(fs.readFileSync(path.join(root, 'core', 'area-instructions.json'), 'utf8')).tests;
-  for (const file of ['src/foo.test.ts', 'src/foo.spec.tsx', 'web/foo.test.js', 'tests/test_foo.py', 'tests/foo_test.py', 'pkg/foo_test.go', 'tests/FooTest.php', 'src/FooSpec.ts']) {
+test('area instructions apply to backend and common test file naming conventions', { skip: typeof path.matchesGlob !== 'function' && 'path.matchesGlob is unavailable' }, () => {
+  const areas = JSON.parse(fs.readFileSync(path.join(root, 'core', 'area-instructions.json'), 'utf8'));
+  for (const file of ['src/foo.php', 'src/foo.py', 'cmd/app/main.go', 'src/Main.java', 'src/lib.rs']) {
+    assert.ok(path.matchesGlob(file, areas.backend.applyTo), `${file} should match ${areas.backend.applyTo}`);
+  }
+  const { applyTo } = areas.tests;
+  for (const file of ['src/foo.test.ts', 'src/foo.spec.tsx', 'web/foo.test.js', 'tests/test_foo.py', 'tests/foo_test.py', 'pkg/foo_test.go', 'tests/FooTest.php', 'src/FooSpec.ts', 'src/FooTest.java', 'tests/foo_test.rs']) {
     assert.ok(path.matchesGlob(file, applyTo), `${file} should match ${applyTo}`);
   }
   for (const file of ['src/foo.ts', 'README.md', 'src/testing.py']) {
