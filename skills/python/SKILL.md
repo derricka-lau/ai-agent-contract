@@ -6,7 +6,8 @@ description: Opinionated Python conventions — strict typing, dataclasses/pydan
 # Python Conventions
 
 ## Preferences
-- Annotate function signatures and return types strictly; avoid raw dicts for structured domain data where `dataclass` or `pydantic` models fit.
+- Annotate all function parameters, return types, and attributes strictly; forbid `typing.Any`, bare `dict`/`list`, and unguarded `cast()` unless justified at an untyped external boundary.
+- Model structured domain data with `dataclass`, `TypedDict`, `Protocol`, or `pydantic` models; narrow `object` at boundaries and preserve narrow covariant return types.
 - Prefer `pathlib.Path` over `os.path` and f-strings over `.format()` or `%`.
 - Avoid single-letter variable names outside comprehensions.
 

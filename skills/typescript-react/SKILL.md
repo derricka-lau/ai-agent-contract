@@ -6,7 +6,8 @@ description: Opinionated TypeScript and React conventions — strict types, inte
 # TypeScript / React Conventions
 
 ## Preferences
-- Keep TypeScript strict (`strict: true`); avoid `any` unless justified at an untyped boundary.
+- Keep TypeScript strict (`strict: true`); forbid `any`, implicit `any`, and unsafe `as` assertions unless justified at an untyped boundary.
+- Accept `unknown` at untyped boundaries and narrow with runtime validation or type guards; keep narrow concrete return types instead of widening to `any` or `unknown`.
 - Prefer `interface` over `type` for object shapes; use `type` for unions and intersections.
 - Prefer named exports over default exports (unless framework routing requires a default export) and functional components with hooks.
 

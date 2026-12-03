@@ -13,7 +13,10 @@ description: PHP and CakePHP coding conventions — testing patterns, code style
 - Verify both HTTP response and database state in integration tests.
 
 ## Code style
-- Follow PSR-12. Use strict types: `declare(strict_types=1)`.
+- Follow PSR-12. Use strict types: `declare(strict_types=1);`.
+- Annotate every parameter, return type, and property explicitly; add PHPDoc generics/shapes (e.g. `list<string>`, `array<string, int>`) where native PHP types cannot express element types.
+- Forbid `mixed` (and untyped signatures) unless required by parent/interface parameter contravariance or genuinely arbitrary values (e.g. `unserialize()`, `json_decode(..., true)`). When an interface declares `: mixed` return, keep the narrower covariant concrete return type.
+- Do not silence type errors with `@phpstan-ignore` or broad casts; fix the underlying type or narrow at the boundary.
 - Use CakePHP conventions: Table classes for queries, Entity classes for domain logic, virtual properties for computed fields.
 - Prefer `$this->fetchTable('TableName')` over direct instantiation or deprecated `TableRegistry` calls.
 - Use CakePHP's built-in validation and build rules over manual checks.
