@@ -1,6 +1,6 @@
 # Sensitive File Policy
 
-Never read, display, edit, diff, summarise, copy, or log content matching the protected rules below (any letter case), including paths built at run time via variables, command substitution, or scripts. Template copies ending with a safe marker may be read.
+Never read, display, edit, diff, summarise, copy, or log protected file contents, even via computed paths. Rules are case-insensitive. Literal filename mentions and safe template copies are allowed.
 
 <!-- GENERATED: sensitive-file-patterns -->
 

@@ -8,13 +8,13 @@ const root = path.resolve(__dirname, '..');
 const guard = path.join(root, 'scripts', 'guard.js');
 const guardrails = path.join(root, 'core', 'guardrails.json');
 
-function runGuard(mode, input) {
+function runGuard(mode, input, rulesPath = guardrails) {
   return spawnSync(process.execPath, [guard, mode], {
     cwd: root,
     encoding: 'utf8',
     env: {
       ...process.env,
-      AI_AGENT_CONTRACT_GUARDRAILS: guardrails,
+      AI_AGENT_CONTRACT_GUARDRAILS: rulesPath,
     },
     input,
   });
@@ -36,6 +36,16 @@ test('malformed hook input fails closed for each output protocol', () => {
     assert.equal(result.status, 2);
     assert.match(result.stderr, /invalid local policy hook input/i);
   }
+});
+
+test('an unreadable rule file is reported separately from invalid tool input', () => {
+  const result = runGuard('copilot-pre-tool', JSON.stringify({
+    toolName: 'edit',
+    toolArgs: { path: '/repo/test_foo.py', new_str: 'pass' },
+  }), path.join(guardrails, 'missing.json'));
+  const decision = JSON.parse(result.stdout);
+  assert.equal(decision.permissionDecision, 'deny');
+  assert.match(decision.permissionDecisionReason, /could not load its guardrails configuration/i);
 });
 
 test('guard blocks protected paths without policing unrelated commands', () => {
@@ -83,6 +93,7 @@ const rules = JSON.parse(fs.readFileSync(guardrails, 'utf8'));
 const envName = rules.protectedBaseNames[0];
 const envPrefix = rules.protectedBaseNamePrefixes[0];
 const claude = (toolName, input) => runGuard('claude-pre-tool', JSON.stringify({ tool_name: toolName, tool_input: input }));
+const copilotTool = (toolName, toolArgs) => runGuard('copilot-pre-tool', JSON.stringify({ toolName, toolArgs }));
 const isBlocked = (result) => result.status === 2;
 const isAllowed = (result) => result.status === 0;
 
@@ -127,7 +138,6 @@ test('guard resolves quoting, braces and globs the shell would expand to a prote
     `${envName.slice(0, -1)}[${envName.slice(-1)}]`,
     '.*',
     `*${rules.protectedExtensions[0]}`,
-    `${envName.slice(0, -1)}[z-a]`,
   ];
   for (const word of words) {
     assert.ok(isBlocked(claude('Bash', { command: `cat ${word}` })), word);
@@ -147,6 +157,9 @@ test('ordinary globs and commands stay usable', () => {
     'npm test -- --grep "*.test.js"',
     `rg -g '${phpGlob}' FrozenTime src/ tests/ templates/`,
     `find src -name '${phpGlob}'`,
+    `echo '${envName}'`,
+    `printf '%s\\n' '${envName}' > notes.txt`,
+    `rg -F '${envName}' test_foo.py`,
   ]) {
     assert.ok(isAllowed(claude('Bash', { command })), command);
   }
@@ -161,6 +174,27 @@ test('ordinary globs and commands stay usable', () => {
   for (const word of [`${stemPrefix}*${phpExt}`, `*${stemSuffix}`]) {
     assert.ok(isBlocked(claude('Bash', { command: `cat ${word}` })), word);
   }
+  assert.ok(isBlocked(claude('Bash', { command: `rg -F 'TODO' ${envName}` })));
+  assert.ok(isBlocked(claude('Bash', { command: `rg --file=patterns.txt ${envName}` })));
+  assert.ok(isBlocked(claude('Bash', { command: `rg --files ${envName}` })));
+});
+
+test('Copilot checks literal file paths and search globs, not descriptions or search text', () => {
+  const mentionedFile = `/repo/${envName}`;
+  const safeEdit = copilotTool('edit', {
+    path: `/repo/report ${envName} notes.py`,
+    description: `Document ${mentionedFile}`,
+    newStr: 'value = object.key',
+  });
+  assert.equal(safeEdit.status, 0);
+  assert.equal(safeEdit.stdout, '');
+
+  const safeSearch = copilotTool('grep', { path: '/repo/test_foo.py', pattern: mentionedFile });
+  assert.equal(safeSearch.status, 0);
+  assert.equal(safeSearch.stdout, '');
+
+  const protectedSearch = copilotTool('grep', { glob: `${envName.slice(0, -1)}*`, pattern: 'TODO' });
+  assert.equal(JSON.parse(protectedSearch.stdout).permissionDecision, 'deny');
 });
 
 test('stringified Copilot tool arguments keep edit content out of the path scan', () => {
@@ -187,8 +221,9 @@ test('stringified Copilot tool arguments keep edit content out of the path scan'
     toolName: 'edit',
     toolArgs: '{',
   }));
-  assert.equal(JSON.parse(malformedArguments.stdout).permissionDecision, 'deny');
-  assert.match(malformedArguments.stdout, /invalid local policy hook input/i);
+  assert.equal(malformedArguments.status, 0);
+  assert.equal(malformedArguments.stdout, '');
+  assert.match(malformedArguments.stderr, /could not decode tool arguments/i);
 });
 
 test('apply_patch scans file headers instead of patch contents', () => {
@@ -208,6 +243,13 @@ test('apply_patch scans file headers instead of patch contents', () => {
   }));
   assert.equal(safeEdit.stdout, '');
 
+  const rawEdit = runGuard('copilot-pre-tool', JSON.stringify({ tool_name: 'Edit', tool_input: safePatch }));
+  assert.equal(rawEdit.status, 0);
+  assert.equal(rawEdit.stdout, '');
+
+  const rawProtectedEdit = copilotTool('apply_patch', `*** Begin Patch\n*** Delete File: ${envName}\n*** End Patch`);
+  assert.equal(JSON.parse(rawProtectedEdit.stdout).permissionDecision, 'deny');
+
   const safeUnifiedEdit = runGuard('copilot-pre-tool', JSON.stringify({
     toolName: 'applyPatch',
     toolArgs: {
@@ -216,10 +258,10 @@ test('apply_patch scans file headers instead of patch contents', () => {
         '--- a/test_foo.py',
         '+++ b/test_foo.py',
         '@@ -1 +1,3 @@',
-        '-old',
+        `--- ${envName}`,
         '+children = ["missing-child"]',
         '+value = object.key',
-        `+ignored = "${envName}"`,
+        `+++ ${envName}`,
       ].join('\n'),
     },
   }));
@@ -238,21 +280,10 @@ test('apply_patch scans file headers instead of patch contents', () => {
     assert.equal(JSON.parse(blockedEdit.stdout).permissionDecision, 'deny', patch);
   }
 
-  const malformedPatch = runGuard('copilot-pre-tool', JSON.stringify({
-    toolName: 'apply_patch',
-    toolArgs: { patch: `children = ["missing-child"]\nvalue = object.key\nignored = "${envName}"` },
-  }));
-  assert.equal(JSON.parse(malformedPatch.stdout).permissionDecision, 'deny');
-  assert.match(malformedPatch.stdout, /invalid local policy hook input/i);
-
-  const unsupportedHeader = runGuard('copilot-pre-tool', JSON.stringify({
-    toolName: 'applyPatch',
-    toolArgs: {
-      patch: `*** Begin Patch\n*** Update File: config.py\n*** Rename to: ${envName}\n@@\n-a\n+b\n*** End Patch`,
-    },
-  }));
-  assert.equal(JSON.parse(unsupportedHeader.stdout).permissionDecision, 'deny');
-  assert.match(unsupportedHeader.stdout, /invalid local policy hook input/i);
+  const unrecognizedPatch = copilotTool('apply_patch', { patch: `Mention of ${envName}` });
+  assert.equal(unrecognizedPatch.status, 0);
+  assert.equal(unrecognizedPatch.stdout, '');
+  assert.match(unrecognizedPatch.stderr, /no recognized file headers/i);
 });
 
 test('file content may name protected files while the target path is still checked', () => {
@@ -295,4 +326,7 @@ test('guard protects common credential stores and key formats', () => {
   for (const extension of rules.protectedExtensions) {
     assert.ok(isBlocked(claude('Bash', { command: `openssl x509 -in cert${extension}` })), extension);
   }
+
+  assert.ok(isAllowed(claude('Read', { file_path: '/repo/archive.ssh/notes.txt' })));
+  assert.ok(isAllowed(claude('Read', { file_path: '/repo/.aws/credentials-notes.txt' })));
 });

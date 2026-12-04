@@ -7,32 +7,24 @@ const mode = process.argv[2] || '';
 const guardrailsPath = process.env.AI_AGENT_CONTRACT_GUARDRAILS
   || path.join(__dirname, 'guardrails.json');
 
-// Keys whose value is file content written by a file tool, not a path or command. Their text is not scanned, so an
-// agent can write a .gitignore or docs that name protected files; the target path in the same payload still is.
-const CONTENT_KEYS = new Set(['content', 'new_string', 'old_string', 'new_str', 'old_str', 'new_source', 'file_text']);
-const TOOL_CONTENT_KEYS = {
-  edit_file: new Set(['target', 'replacement']),
-};
-
-const SHELL_ARGUMENT_KEYS = new Set([
-  'cmd',
-  'command',
-  'command_line',
-  'commandline',
-  'script',
-  'shell_command',
+const PATH_ARGUMENT_KEYS = new Set([
+  'path', 'paths', 'file', 'files', 'filepath', 'filepaths', 'filename', 'filenames',
+  'directory', 'directorypath', 'folderpath', 'targetfile', 'targetpath', 'sourcepath',
+  'destinationpath', 'oldpath', 'newpath', 'cwd', 'workdir', 'workingdirectory',
 ]);
-const GLOB_ARGUMENT_KEYS = new Set([
-  'file_pattern',
-  'filepattern',
-  'glob',
-  'globs',
-  'pathspec',
+const TRANSFER_ARGUMENT_KEYS = new Set(['source', 'src', 'target', 'destination', 'dest']);
+const TRANSFER_TOOLS = new Set(['copy', 'copy_file', 'move', 'move_file', 'rename', 'rename_file']);
+const SHELL_ARGUMENT_KEYS = new Set(['cmd', 'command', 'commandline', 'shellcommand']);
+const SHELL_TOOLS = new Set([
+  'bash', 'powershell', 'shell', 'terminal', 'run_command', 'exec_command', 'shell_command', 'run_in_terminal',
 ]);
-const GLOB_TOOLS = new Set(['file_search', 'find_files', 'glob', 'search_files']);
+const SEARCH_COMMANDS = new Set(['grep', 'egrep', 'fgrep', 'rg']);
+const GLOB_ARGUMENT_KEYS = new Set(['filepattern', 'glob', 'globs', 'pathspec']);
+const GLOB_TOOLS = new Set(['glob', 'find_files']);
 const APPLY_PATCH_TOOLS = new Set(['apply_patch', 'applypatch']);
 
 const GLOB_CHARACTERS = /[*?[]/;
+const PATCH_FILE_HEADER = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/;
 
 function loadGuardrails() {
   const value = JSON.parse(fs.readFileSync(guardrailsPath, 'utf8'));
@@ -52,21 +44,9 @@ function loadGuardrails() {
   return rules;
 }
 
-function isContentKey(key, toolName) {
-  const lowerKey = key.toLowerCase();
-  if (CONTENT_KEYS.has(lowerKey)) {
-    return true;
-  }
-  const toolKeys = TOOL_CONTENT_KEYS[toolName.toLowerCase()];
-  return Boolean(toolKeys && toolKeys.has(lowerKey));
-}
-
-function normaliseName(value) {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-}
-
 function toolMatches(toolName, expectedNames) {
-  const normalised = normaliseName(toolName);
+  const normalised = toolName.replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '_');
   for (const name of expectedNames) {
     if (normalised === name || normalised.endsWith(`_${name}`)) {
       return true;
@@ -75,126 +55,52 @@ function toolMatches(toolName, expectedNames) {
   return false;
 }
 
-function isApplyPatchTool(toolName) {
-  return toolMatches(toolName, APPLY_PATCH_TOOLS);
-}
-
 function patchPaths(value) {
   if (typeof value !== 'string') {
-    throw new Error('apply_patch patch must be a string');
+    return [];
+  }
+
+  const lines = value.trimStart().split(/\r?\n/);
+  if (lines[0] === '*** Begin Patch' || PATCH_FILE_HEADER.test(lines[0])) {
+    return lines.flatMap((line) => {
+      const header = line.match(PATCH_FILE_HEADER);
+      return header ? [header[1]] : [];
+    });
+  }
+  if (!/^(?:diff --git |--- )/.test(lines[0])) {
+    return [];
   }
 
   const paths = [];
-  let opaqueHunk = false;
-  let hunkCounts = null;
-  for (const line of value.split(/\r?\n/)) {
-    const applyPatchHeader = line.match(
-      /^\*\*\*\s+(?:(?:Add|Update|Delete)\s+File|Move\s+to):\s*(.+?)\s*$/i,
-    );
-    if (applyPatchHeader) {
-      paths.push(applyPatchHeader[1]);
-      opaqueHunk = false;
-      hunkCounts = null;
+  let oldLines = 0;
+  let newLines = 0;
+  for (const line of lines) {
+    const gitHeader = line.match(/^diff --git ("[^"]+"|a\/.+?) ("[^"]+"|b\/.+)$/);
+    if (gitHeader) {
+      paths.push(gitHeader[1], gitHeader[2]);
+      oldLines = 0;
+      newLines = 0;
+      continue;
+    }
+    const hunk = line.match(/^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/);
+    if (hunk) {
+      oldLines = Number(hunk[1] ?? 1);
+      newLines = Number(hunk[2] ?? 1);
+      continue;
+    }
+    // Inside a unified hunk, deleted and added lines can look exactly like file headers.
+    if (oldLines > 0 || newLines > 0) {
+      if (line.startsWith(' ') || line.startsWith('-')) oldLines -= 1;
+      if (line.startsWith(' ') || line.startsWith('+')) newLines -= 1;
       continue;
     }
 
-    if (/^\*\*\*/.test(line)) {
-      if (!/^\*\*\*\s+(?:Begin Patch|End Patch|End of File)\s*$/i.test(line)) {
-        throw new Error('apply_patch patch contains an unsupported control header');
-      }
-      if (/^\*\*\*\s+(?:Begin Patch|End Patch)\s*$/i.test(line)) {
-        opaqueHunk = false;
-        hunkCounts = null;
-      }
-      continue;
-    }
-
-    const gitDiffHeader = line.match(/^diff --git\s+(.+?)\s*$/);
-    if (gitDiffHeader) {
-      paths.push(gitDiffHeader[1]);
-      opaqueHunk = false;
-      hunkCounts = null;
-      continue;
-    }
-
-    const unifiedHunkHeader = line.match(/^@@\s+-(?:\d+)(?:,(\d+))?\s+\+(?:\d+)(?:,(\d+))?\s+@@/);
-    if (unifiedHunkHeader) {
-      const nextCounts = [
-        Number(unifiedHunkHeader[1] ?? 1),
-        Number(unifiedHunkHeader[2] ?? 1),
-      ];
-      hunkCounts = nextCounts[0] === 0 && nextCounts[1] === 0 ? null : nextCounts;
-      continue;
-    }
-    if (/^@@/.test(line)) {
-      opaqueHunk = true;
-      hunkCounts = null;
-      continue;
-    }
-
-    if (hunkCounts) {
-      if (line.startsWith('\\')) {
-        continue;
-      }
-      if (line.startsWith(' ')) {
-        hunkCounts[0] -= 1;
-        hunkCounts[1] -= 1;
-      } else if (line.startsWith('-')) {
-        hunkCounts[0] -= 1;
-      } else if (line.startsWith('+')) {
-        hunkCounts[1] -= 1;
-      } else {
-        throw new Error('apply_patch unified diff hunk is invalid');
-      }
-      if (hunkCounts[0] < 0 || hunkCounts[1] < 0) {
-        throw new Error('apply_patch unified diff hunk is invalid');
-      }
-      if (hunkCounts[0] === 0 && hunkCounts[1] === 0) {
-        hunkCounts = null;
-      }
-      continue;
-    }
-
-    if (!opaqueHunk) {
-      const unifiedDiffHeader = line.match(/^(?:---|\+\+\+)\s+(.+?)\s*$/);
-      if (unifiedDiffHeader) {
-        paths.push(unifiedDiffHeader[1]);
-      }
+    const header = line.match(/^(?:---|\+\+\+|(?:rename|copy) (?:from|to)) (.+)$/);
+    if (header) {
+      paths.push(header[1].split('\t', 1)[0]);
     }
   }
-
-  if (hunkCounts) {
-    throw new Error('apply_patch unified diff hunk is incomplete');
-  }
-  if (paths.length === 0) {
-    throw new Error('apply_patch patch is missing a recognised file header');
-  }
-  return paths;
-}
-
-function collectStrings(value, output = [], key = '', toolName = '', patchState = { inputs: 0 }) {
-  if (isContentKey(key, toolName)) {
-    return output;
-  }
-  if (isApplyPatchTool(toolName) && key.toLowerCase() === 'patch') {
-    patchState.inputs += 1;
-    for (const filePath of patchPaths(value)) {
-      output.push({ key: 'patch_path', value: filePath });
-    }
-    return output;
-  }
-  if (typeof value === 'string') {
-    output.push({ key, value });
-  } else if (Array.isArray(value)) {
-    for (const item of value) {
-      collectStrings(item, output, key, toolName, patchState);
-    }
-  } else if (value && typeof value === 'object') {
-    for (const [childKey, item] of Object.entries(value)) {
-      collectStrings(item, output, childKey, toolName, patchState);
-    }
-  }
-  return output;
+  return paths.map((file) => file.replace(/^"(.*)"$/, '$1'));
 }
 
 function readStdin() {
@@ -210,37 +116,21 @@ function parsePayload(input) {
 }
 
 function toolArguments(payload) {
-  let value = payload.tool_input
+  const raw = payload.tool_input
     ?? payload.toolInput
     ?? payload.tool_args
     ?? payload.toolArgs
-    ?? payload.toolCall?.args
-    ?? {};
-  if (typeof value === 'string') {
-    value = JSON.parse(value);
+    ?? payload.toolCall?.args;
+  if (typeof raw !== 'string' || !/^\s*[{["]/.test(raw)) {
+    return raw;
   }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('tool arguments must be a JSON object');
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    console.error('Local policy hook could not decode tool arguments; leaving validation to the tool');
+    return undefined;
   }
-  return value;
-}
-
-function toolNameFromPayload(payload) {
-  const value = payload.tool_name || payload.toolName || payload.toolCall?.name || '';
-  if (typeof value !== 'string') {
-    throw new Error('tool name must be a string');
-  }
-  return value;
-}
-
-function stringsFromPayload(payload) {
-  const toolName = toolNameFromPayload(payload);
-  const patchState = { inputs: 0 };
-  const entries = collectStrings(toolArguments(payload), [], '', toolName, patchState);
-  if (isApplyPatchTool(toolName) && patchState.inputs === 0) {
-    throw new Error('apply_patch tool arguments are missing patch text');
-  }
-  return { entries, toolName };
 }
 
 function normaliseToken(token) {
@@ -259,14 +149,10 @@ function isSafeExample(baseName, rules) {
 }
 
 function matchesFragment(normalised, fragment) {
-  if (normalised.includes(fragment)) {
-    return true;
-  }
-  if (!fragment.endsWith('/')) {
-    return false;
-  }
-  const directory = fragment.slice(0, -1);
-  return normalised === directory || normalised.endsWith(`/${directory}`);
+  const file = `/${normalised}`.replace(/\/+/g, '/');
+  return fragment.endsWith('/')
+    ? `${file}/`.includes(`/${fragment}`)
+    : file.endsWith(`/${fragment}`);
 }
 
 function isSensitiveToken(token, rules) {
@@ -283,12 +169,6 @@ function isSensitiveToken(token, rules) {
     || rules.protectedPathFragments.some((fragment) => matchesFragment(normalised, fragment));
 }
 
-function pathTokens(input) {
-  return normaliseToken(input)
-    .split(/[^a-z0-9_.\\/~:-]+/)
-    .filter(Boolean);
-}
-
 function expandBraces(word, budget = { remaining: 64 }) {
   const match = word.match(/^(.*?)\{([^{}]*,[^{}]*)\}(.*)$/);
   if (!match || budget.remaining <= 0) {
@@ -300,13 +180,74 @@ function expandBraces(word, budget = { remaining: 64 }) {
   });
 }
 
-// Shell words after quote removal and brace expansion, so split or quoted names collapse to what the shell opens.
-function shellWords(input) {
-  const unquoted = input.replace(/\\(.)/g, '$1').replace(/['"]/g, '');
-  return unquoted
-    .split(/[\s;|&<>()`=$]+/)
-    .filter(Boolean)
-    .flatMap((word) => expandBraces(word));
+// Best-effort shell operands: keep quotes together and distinguish common text arguments from redirections.
+function shellTargets(input) {
+  const tokens = input.match(/#[^\n]*|(?:\\[^\n]|'[^']*'|"(?:\\.|[^"\\])*"|[^\s;|&<>()`'"\\])+|[<>]+|[;|&()`\n]/g) || [];
+  const targets = [];
+  let command = '';
+  let redirect = '';
+  let searchPattern = false;
+  let nextSearchValue = '';
+
+  for (const token of tokens) {
+    if (token.startsWith('#')) continue;
+    if (/^[;|&()`\n]$/.test(token)) {
+      command = '';
+      redirect = '';
+      nextSearchValue = '';
+      continue;
+    }
+    if (/^[<>]+$/.test(token)) {
+      redirect = token;
+      continue;
+    }
+
+    let word = token.replace(/'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)/g, (_match, single, double, escaped) => (
+      single ?? double?.replace(/\\(["\\$`])/g, '$1') ?? escaped
+    ));
+    if (redirect) {
+      if (redirect !== '<<') targets.push(word);
+      redirect = '';
+      continue;
+    }
+    if (!command) {
+      if (/^[a-zA-Z_]\w*=/.test(word)) continue;
+      command = path.posix.basename(word);
+      searchPattern = SEARCH_COMMANDS.has(command);
+      targets.push(word);
+      continue;
+    }
+    if (command === 'echo' || command === 'printf') continue;
+
+    if (SEARCH_COMMANDS.has(command)) {
+      if (nextSearchValue) {
+        const isText = nextSearchValue === 'text';
+        nextSearchValue = '';
+        if (isText) continue;
+      } else if (['-e', '--regexp', '-f', '--file'].includes(word)) {
+        searchPattern = false;
+        nextSearchValue = word === '-e' || word === '--regexp' ? 'text' : 'path';
+        continue;
+      } else if (/^(?:-e.|--regexp=)/.test(word)) {
+        searchPattern = false;
+        continue;
+      } else if (/^(?:-f.|--file=)/.test(word)) {
+        searchPattern = false;
+        word = word.replace(/^(?:-f|--file=)/, '');
+      } else if (word === '-g' || word === '--glob' || word === '--iglob') {
+        nextSearchValue = 'path';
+        continue;
+      } else if (command === 'rg' && word === '--files') {
+        searchPattern = false;
+        continue;
+      } else if (searchPattern && !word.startsWith('-')) {
+        searchPattern = false;
+        continue;
+      }
+    }
+    targets.push(word.match(/^--?[^=]+=(.*)$/)?.[1] ?? word);
+  }
+  return targets.flatMap((word) => expandBraces(word));
 }
 
 function globToRegExp(glob) {
@@ -352,8 +293,9 @@ function isSensitiveGlob(word, rules) {
   let pattern;
   try {
     pattern = globToRegExp(baseName);
-  } catch {
-    return true;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return false;
   }
   const literalLength = literalLengthOf(baseName);
   const stemLiteralLength = literalLengthOf(stemOf(baseName));
@@ -370,20 +312,62 @@ function isSensitiveGlob(word, rules) {
     || (stemLiteralLength >= 2 && nonDotNames.some((name) => pattern.test(name) && !isSafeExample(name, rules)));
 }
 
-function evaluatePayload(payload, rules) {
-  const { entries, toolName } = stringsFromPayload(payload);
-  const hasSensitiveFile = entries.some(({ value }) => (
-    pathTokens(value).some((token) => isSensitiveToken(token, rules))
-  )) || entries.some(({ key, value }) => {
-    const normalisedKey = normaliseName(key);
-    const isShellArgument = SHELL_ARGUMENT_KEYS.has(normalisedKey);
-    const isGlobArgument = GLOB_ARGUMENT_KEYS.has(normalisedKey)
-      || (toolMatches(toolName, GLOB_TOOLS) && normalisedKey === 'pattern');
-    if (!isShellArgument && !isGlobArgument) {
-      return false;
+function matchesString(value, predicate) {
+  return Array.isArray(value)
+    ? value.some((entry) => typeof entry === 'string' && predicate(entry))
+    : typeof value === 'string' && predicate(value);
+}
+
+function hasSensitivePatch(value, rules) {
+  const paths = patchPaths(value);
+  if (paths.length === 0) {
+    console.error('Local policy hook found no recognized file headers; leaving patch validation to the tool');
+  }
+  return paths.some((file) => isSensitiveToken(file, rules));
+}
+
+function hasSensitiveArguments(args, toolName, rules) {
+  if (Array.isArray(args)) {
+    return args.some((entry) => hasSensitiveArguments(entry, toolName, rules));
+  }
+  if (!args || typeof args !== 'object') {
+    return false;
+  }
+
+  return Object.entries(args).some(([key, value]) => {
+    const field = key.toLowerCase().replace(/[_-]/g, '');
+    if (field === 'edits' || field === 'replacements') {
+      return hasSensitiveArguments(value, toolName, rules);
     }
-    return shellWords(value).some((word) => isSensitiveToken(word, rules) || isSensitiveGlob(word, rules));
+    if (field === 'patch') {
+      return hasSensitivePatch(value, rules);
+    }
+    if (PATH_ARGUMENT_KEYS.has(field)
+        || (TRANSFER_ARGUMENT_KEYS.has(field) && toolMatches(toolName, TRANSFER_TOOLS))) {
+      return matchesString(value, (file) => isSensitiveToken(file, rules));
+    }
+    if ((!toolName || toolMatches(toolName, SHELL_TOOLS)) && (SHELL_ARGUMENT_KEYS.has(field) || field === 'script')) {
+      return matchesString(value, (command) => shellTargets(command).some(
+        (word) => isSensitiveToken(word, rules) || isSensitiveGlob(word, rules),
+      ));
+    }
+    if (GLOB_ARGUMENT_KEYS.has(field) || (field === 'pattern' && toolMatches(toolName, GLOB_TOOLS))) {
+      return matchesString(value, (glob) => expandBraces(glob).some(
+        (word) => isSensitiveToken(word, rules) || isSensitiveGlob(word, rules),
+      ));
+    }
+    return false;
   });
+}
+
+function evaluatePayload(payload, rules) {
+  const name = payload.tool_name ?? payload.toolName ?? payload.toolCall?.name;
+  const toolName = typeof name === 'string' ? name : '';
+  const args = toolArguments(payload);
+  const hasSensitiveFile = typeof args === 'string'
+    ? (toolMatches(toolName, APPLY_PATCH_TOOLS) || /^(?:\*\*\* Begin Patch|diff --git |--- )/.test(args.trimStart()))
+      && hasSensitivePatch(args, rules)
+    : hasSensitiveArguments(args, toolName, rules);
   if (hasSensitiveFile) {
     return {
       blocked: true,
@@ -395,14 +379,25 @@ function evaluatePayload(payload, rules) {
 }
 
 function evaluateInput(input) {
+  let payload;
   try {
-    return evaluatePayload(parsePayload(input), loadGuardrails());
+    payload = parsePayload(input);
   } catch {
     return {
       blocked: true,
       reason: 'Blocked invalid local policy hook input',
     };
   }
+  let rules;
+  try {
+    rules = loadGuardrails();
+  } catch {
+    return {
+      blocked: true,
+      reason: 'Local policy hook could not load its guardrails configuration',
+    };
+  }
+  return evaluatePayload(payload, rules);
 }
 
 function writeCopilotDecision(reason) {

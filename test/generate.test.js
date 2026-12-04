@@ -100,6 +100,7 @@ test('hardened generation adds sensitive-file controls without other runtime set
   const claudeSettings = JSON.parse(fs.readFileSync(path.join(outputRoot, 'claude/settings.json'), 'utf8'));
   assert.deepEqual(Object.keys(claudeSettings).sort(), ['hooks', 'permissions']);
   assert.deepEqual(Object.keys(claudeSettings.permissions), ['deny']);
+  assert.ok(claudeSettings.permissions.deny.every((rule) => /^(?:Read|Edit)\(/.test(rule)));
 
   const codexHooks = JSON.parse(fs.readFileSync(path.join(outputRoot, 'codex/hooks.json'), 'utf8'));
   assert.deepEqual(Object.keys(codexHooks), ['hooks']);
