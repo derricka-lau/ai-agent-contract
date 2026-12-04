@@ -34,6 +34,8 @@ Sensitive-file protection is implemented in code and runtime configuration:
 
 The machine patterns live only in `core/guardrails.json`. `scripts/generate.js` derives the tool-specific guard integration and human-readable list from that source, while `scripts/doctor.js` checks for drift and exercises denial cases without opening protected files.
 
+The guard decodes serialized hook arguments before applying content-field exclusions. For patch tools, it checks only recognised file headers and never treats patch hunk contents as file paths.
+
 ## Quality And Cost Defaults
 
 The shared contract explicitly requires:
