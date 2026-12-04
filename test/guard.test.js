@@ -163,6 +163,98 @@ test('ordinary globs and commands stay usable', () => {
   }
 });
 
+test('stringified Copilot tool arguments keep edit content out of the path scan', () => {
+  const safeEdit = runGuard('copilot-pre-tool', JSON.stringify({
+    toolName: 'edit',
+    toolArgs: JSON.stringify({
+      path: '/repo/test_foo.py',
+      old_str: 'before',
+      new_str: `children = ["missing-child"]\nvalue = object.key\nignored = "${envName}"`,
+    }),
+  }));
+  assert.equal(safeEdit.stdout, '');
+
+  const protectedTarget = runGuard('copilot-pre-tool', JSON.stringify({
+    toolName: 'edit',
+    toolArgs: JSON.stringify({
+      path: `/repo/${envName}`,
+      new_str: 'SAFE=1',
+    }),
+  }));
+  assert.equal(JSON.parse(protectedTarget.stdout).permissionDecision, 'deny');
+
+  const malformedArguments = runGuard('copilot-pre-tool', JSON.stringify({
+    toolName: 'edit',
+    toolArgs: '{',
+  }));
+  assert.equal(JSON.parse(malformedArguments.stdout).permissionDecision, 'deny');
+  assert.match(malformedArguments.stdout, /invalid local policy hook input/i);
+});
+
+test('apply_patch scans file headers instead of patch contents', () => {
+  const safePatch = [
+    '*** Begin Patch',
+    '*** Update File: test_foo.py',
+    '@@',
+    '+children = ["missing-child"]',
+    '+value = object.key',
+    `+ignored = "${envName}"`,
+    `+example = "*** Move to: ${envName}"`,
+    '*** End Patch',
+  ].join('\n');
+  const safeEdit = runGuard('copilot-pre-tool', JSON.stringify({
+    toolName: 'apply_patch',
+    toolArgs: JSON.stringify({ patch: safePatch }),
+  }));
+  assert.equal(safeEdit.stdout, '');
+
+  const safeUnifiedEdit = runGuard('copilot-pre-tool', JSON.stringify({
+    toolName: 'applyPatch',
+    toolArgs: {
+      patch: [
+        'diff --git a/test_foo.py b/test_foo.py',
+        '--- a/test_foo.py',
+        '+++ b/test_foo.py',
+        '@@ -1 +1,3 @@',
+        '-old',
+        '+children = ["missing-child"]',
+        '+value = object.key',
+        `+ignored = "${envName}"`,
+      ].join('\n'),
+    },
+  }));
+  assert.equal(safeUnifiedEdit.stdout, '');
+
+  for (const patch of [
+    `*** Begin Patch\n*** Update File: ${envName}\n@@\n-SAFE=0\n+SAFE=1\n*** End Patch`,
+    `*** Begin Patch\n*** Update File: config.py\n*** Move to: ${envName}\n@@\n-value = 0\n+value = 1\n*** End Patch`,
+    `diff --git a/config.py b/${envName}\n--- a/config.py\n+++ b/${envName}\n@@ -1 +1 @@\n-old\n+new`,
+    `--- a/config.py\n+++ b/config.py\n@@ -1 +1 @@\n-old\n+new\n--- a/backup.py\n+++ b/${envName}\n@@ -1 +1 @@\n-old\n+new`,
+  ]) {
+    const blockedEdit = runGuard('copilot-pre-tool', JSON.stringify({
+      toolName: 'apply_patch',
+      toolArgs: { patch },
+    }));
+    assert.equal(JSON.parse(blockedEdit.stdout).permissionDecision, 'deny', patch);
+  }
+
+  const malformedPatch = runGuard('copilot-pre-tool', JSON.stringify({
+    toolName: 'apply_patch',
+    toolArgs: { patch: `children = ["missing-child"]\nvalue = object.key\nignored = "${envName}"` },
+  }));
+  assert.equal(JSON.parse(malformedPatch.stdout).permissionDecision, 'deny');
+  assert.match(malformedPatch.stdout, /invalid local policy hook input/i);
+
+  const unsupportedHeader = runGuard('copilot-pre-tool', JSON.stringify({
+    toolName: 'applyPatch',
+    toolArgs: {
+      patch: `*** Begin Patch\n*** Update File: config.py\n*** Rename to: ${envName}\n@@\n-a\n+b\n*** End Patch`,
+    },
+  }));
+  assert.equal(JSON.parse(unsupportedHeader.stdout).permissionDecision, 'deny');
+  assert.match(unsupportedHeader.stdout, /invalid local policy hook input/i);
+});
+
 test('file content may name protected files while the target path is still checked', () => {
   assert.ok(isAllowed(claude('Write', { file_path: '/repo/.gitignore', content: `${envName}\n${envPrefix}*\n` })));
   assert.ok(isAllowed(claude('Edit', { file_path: '/repo/README.md', old_string: 'x', new_string: `Never commit ${envName}.` })));

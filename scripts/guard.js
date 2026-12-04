@@ -14,6 +14,24 @@ const TOOL_CONTENT_KEYS = {
   edit_file: new Set(['target', 'replacement']),
 };
 
+const SHELL_ARGUMENT_KEYS = new Set([
+  'cmd',
+  'command',
+  'command_line',
+  'commandline',
+  'script',
+  'shell_command',
+]);
+const GLOB_ARGUMENT_KEYS = new Set([
+  'file_pattern',
+  'filepattern',
+  'glob',
+  'globs',
+  'pathspec',
+]);
+const GLOB_TOOLS = new Set(['file_search', 'find_files', 'glob', 'search_files']);
+const APPLY_PATCH_TOOLS = new Set(['apply_patch', 'applypatch']);
+
 const GLOB_CHARACTERS = /[*?[]/;
 
 function loadGuardrails() {
@@ -43,19 +61,137 @@ function isContentKey(key, toolName) {
   return Boolean(toolKeys && toolKeys.has(lowerKey));
 }
 
-function collectStrings(value, output = [], key = '', toolName = '') {
+function normaliseName(value) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+}
+
+function toolMatches(toolName, expectedNames) {
+  const normalised = normaliseName(toolName);
+  for (const name of expectedNames) {
+    if (normalised === name || normalised.endsWith(`_${name}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isApplyPatchTool(toolName) {
+  return toolMatches(toolName, APPLY_PATCH_TOOLS);
+}
+
+function patchPaths(value) {
+  if (typeof value !== 'string') {
+    throw new Error('apply_patch patch must be a string');
+  }
+
+  const paths = [];
+  let opaqueHunk = false;
+  let hunkCounts = null;
+  for (const line of value.split(/\r?\n/)) {
+    const applyPatchHeader = line.match(
+      /^\*\*\*\s+(?:(?:Add|Update|Delete)\s+File|Move\s+to):\s*(.+?)\s*$/i,
+    );
+    if (applyPatchHeader) {
+      paths.push(applyPatchHeader[1]);
+      opaqueHunk = false;
+      hunkCounts = null;
+      continue;
+    }
+
+    if (/^\*\*\*/.test(line)) {
+      if (!/^\*\*\*\s+(?:Begin Patch|End Patch|End of File)\s*$/i.test(line)) {
+        throw new Error('apply_patch patch contains an unsupported control header');
+      }
+      if (/^\*\*\*\s+(?:Begin Patch|End Patch)\s*$/i.test(line)) {
+        opaqueHunk = false;
+        hunkCounts = null;
+      }
+      continue;
+    }
+
+    const gitDiffHeader = line.match(/^diff --git\s+(.+?)\s*$/);
+    if (gitDiffHeader) {
+      paths.push(gitDiffHeader[1]);
+      opaqueHunk = false;
+      hunkCounts = null;
+      continue;
+    }
+
+    const unifiedHunkHeader = line.match(/^@@\s+-(?:\d+)(?:,(\d+))?\s+\+(?:\d+)(?:,(\d+))?\s+@@/);
+    if (unifiedHunkHeader) {
+      const nextCounts = [
+        Number(unifiedHunkHeader[1] ?? 1),
+        Number(unifiedHunkHeader[2] ?? 1),
+      ];
+      hunkCounts = nextCounts[0] === 0 && nextCounts[1] === 0 ? null : nextCounts;
+      continue;
+    }
+    if (/^@@/.test(line)) {
+      opaqueHunk = true;
+      hunkCounts = null;
+      continue;
+    }
+
+    if (hunkCounts) {
+      if (line.startsWith('\\')) {
+        continue;
+      }
+      if (line.startsWith(' ')) {
+        hunkCounts[0] -= 1;
+        hunkCounts[1] -= 1;
+      } else if (line.startsWith('-')) {
+        hunkCounts[0] -= 1;
+      } else if (line.startsWith('+')) {
+        hunkCounts[1] -= 1;
+      } else {
+        throw new Error('apply_patch unified diff hunk is invalid');
+      }
+      if (hunkCounts[0] < 0 || hunkCounts[1] < 0) {
+        throw new Error('apply_patch unified diff hunk is invalid');
+      }
+      if (hunkCounts[0] === 0 && hunkCounts[1] === 0) {
+        hunkCounts = null;
+      }
+      continue;
+    }
+
+    if (!opaqueHunk) {
+      const unifiedDiffHeader = line.match(/^(?:---|\+\+\+)\s+(.+?)\s*$/);
+      if (unifiedDiffHeader) {
+        paths.push(unifiedDiffHeader[1]);
+      }
+    }
+  }
+
+  if (hunkCounts) {
+    throw new Error('apply_patch unified diff hunk is incomplete');
+  }
+  if (paths.length === 0) {
+    throw new Error('apply_patch patch is missing a recognised file header');
+  }
+  return paths;
+}
+
+function collectStrings(value, output = [], key = '', toolName = '', patchState = { inputs: 0 }) {
   if (isContentKey(key, toolName)) {
     return output;
   }
+  if (isApplyPatchTool(toolName) && key.toLowerCase() === 'patch') {
+    patchState.inputs += 1;
+    for (const filePath of patchPaths(value)) {
+      output.push({ key: 'patch_path', value: filePath });
+    }
+    return output;
+  }
   if (typeof value === 'string') {
-    output.push(value);
+    output.push({ key, value });
   } else if (Array.isArray(value)) {
     for (const item of value) {
-      collectStrings(item, output, key, toolName);
+      collectStrings(item, output, key, toolName, patchState);
     }
   } else if (value && typeof value === 'object') {
     for (const [childKey, item] of Object.entries(value)) {
-      collectStrings(item, output, childKey, toolName);
+      collectStrings(item, output, childKey, toolName, patchState);
     }
   }
   return output;
@@ -74,17 +210,37 @@ function parsePayload(input) {
 }
 
 function toolArguments(payload) {
-  return payload.tool_input
-    || payload.toolInput
-    || payload.tool_args
-    || payload.toolArgs
-    || payload.toolCall?.args
-    || {};
+  let value = payload.tool_input
+    ?? payload.toolInput
+    ?? payload.tool_args
+    ?? payload.toolArgs
+    ?? payload.toolCall?.args
+    ?? {};
+  if (typeof value === 'string') {
+    value = JSON.parse(value);
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('tool arguments must be a JSON object');
+  }
+  return value;
 }
 
-function haystackFromPayload(payload) {
-  const toolName = payload.tool_name || payload.toolName || payload.toolCall?.name || '';
-  return `${toolName} ${collectStrings(toolArguments(payload), [], '', toolName).join(' ')}`;
+function toolNameFromPayload(payload) {
+  const value = payload.tool_name || payload.toolName || payload.toolCall?.name || '';
+  if (typeof value !== 'string') {
+    throw new Error('tool name must be a string');
+  }
+  return value;
+}
+
+function stringsFromPayload(payload) {
+  const toolName = toolNameFromPayload(payload);
+  const patchState = { inputs: 0 };
+  const entries = collectStrings(toolArguments(payload), [], '', toolName, patchState);
+  if (isApplyPatchTool(toolName) && patchState.inputs === 0) {
+    throw new Error('apply_patch tool arguments are missing patch text');
+  }
+  return { entries, toolName };
 }
 
 function normaliseToken(token) {
@@ -215,10 +371,19 @@ function isSensitiveGlob(word, rules) {
 }
 
 function evaluatePayload(payload, rules) {
-  const haystack = haystackFromPayload(payload);
-  const words = shellWords(haystack);
-  const hasSensitiveFile = pathTokens(haystack).some((token) => isSensitiveToken(token, rules))
-    || words.some((word) => isSensitiveToken(word, rules) || isSensitiveGlob(word, rules));
+  const { entries, toolName } = stringsFromPayload(payload);
+  const hasSensitiveFile = entries.some(({ value }) => (
+    pathTokens(value).some((token) => isSensitiveToken(token, rules))
+  )) || entries.some(({ key, value }) => {
+    const normalisedKey = normaliseName(key);
+    const isShellArgument = SHELL_ARGUMENT_KEYS.has(normalisedKey);
+    const isGlobArgument = GLOB_ARGUMENT_KEYS.has(normalisedKey)
+      || (toolMatches(toolName, GLOB_TOOLS) && normalisedKey === 'pattern');
+    if (!isShellArgument && !isGlobArgument) {
+      return false;
+    }
+    return shellWords(value).some((word) => isSensitiveToken(word, rules) || isSensitiveGlob(word, rules));
+  });
   if (hasSensitiveFile) {
     return {
       blocked: true,
