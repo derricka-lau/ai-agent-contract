@@ -132,24 +132,11 @@ function denyPatterns(guardrails) {
 
 function claudeSettings(guardrails) {
   const patterns = denyPatterns(guardrails);
-  const bashCommands = ['cat', 'head', 'tail', 'less', 'grep', 'source'];
-  const bashDeny = [];
-
-  for (const command of bashCommands) {
-    for (const pattern of guardrails.protectedBaseNames) {
-      bashDeny.push(`Bash(${command} *${pattern}*)`);
-    }
-    for (const extension of guardrails.protectedExtensions) {
-      bashDeny.push(`Bash(${command} *${extension})`);
-    }
-  }
-
   return `${JSON.stringify({
     permissions: {
       deny: [
         ...patterns.map((pattern) => `Read(${pattern})`),
         ...patterns.map((pattern) => `Edit(${pattern})`),
-        ...bashDeny,
       ],
     },
     hooks: {

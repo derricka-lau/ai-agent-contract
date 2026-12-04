@@ -28,13 +28,15 @@ Sensitive-file protection is implemented in code and runtime configuration:
 
 - Copilot CLI runs the shared guard from a user-level `preToolUse` hook using the [current Copilot hook schema](https://docs.github.com/en/copilot/reference/hooks-reference).
 - Codex installs only a standalone `hooks.json` and the shared sensitive-file guard. The contract leaves native sandbox, permission, model, approval, and feature settings to Codex and the host or administrator policy. Codex requires trust review before a non-managed hook runs, and some tool paths are outside hook coverage.
-- Claude Code installs native `permissions.deny` rules and an all-tool `PreToolUse` hook backed by the shared guard. The `Bash(...)` deny rules name common file readers only; the hook checks every command.
+- Claude Code installs native path denials for `Read` and `Edit` and an all-tool `PreToolUse` hook backed by the shared guard. Shell checks come from the hook, not from substring rules over `Bash` commands.
 - Antigravity installs a native global plugin at `~/.gemini/config/plugins/ai-agent-contract/` with a root `hooks.json` `PreToolUse` hook backed by the shared guard.
 - Generated instructions also require refusal, but instructions are not treated as the deterministic control.
 
 The machine patterns live only in `core/guardrails.json`. `scripts/generate.js` derives the tool-specific guard integration and human-readable list from that source, while `scripts/doctor.js` checks for drift and exercises denial cases without opening protected files.
 
-The guard decodes serialized hook arguments before applying content-field exclusions. For patch tools, it checks only recognised file headers and never treats patch hunk contents as file paths.
+The guard checks explicit file arguments, file globs, and patch file headers. Edit text, descriptions, and search patterns are not file targets. An unrecognised argument format does not override the tool's normal validation or permissions.
+
+Shell checks are best effort: the hook can identify common file arguments and redirections, but it does not observe which files arbitrary commands or scripts open. Use filesystem isolation or keep secrets outside the agent's accessible workspace when access must be impossible.
 
 ## Quality And Cost Defaults
 
